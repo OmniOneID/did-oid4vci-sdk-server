@@ -96,8 +96,6 @@ For detailed instructions on OID4VCI SDK server integration, please refer to the
 
 - **OID4VCI SDK Errors**: Error codes and troubleshooting guide for the OID4VCI SDK.
     - [OID4VCI SDK Error Code Reference](docs/api/OID4VCISDKError.md)
-- **VC Issuer Errors**: Error codes and troubleshooting guide for the VC Issuer.
-    - [VC Issuer Error Code Reference](docs/api/VCISSUEError.md)
 
 ## Change Log
 
