@@ -17,7 +17,7 @@
 package com.example.did.oid4vc.issuer.service;
 
 import org.omnione.did.oid4vc.oid4vci.service.KeyDataProvider;
-import org.omnione.did.oid4vc.oid4vci.CompactSigner;
+import org.omnione.did.sdjwt.core.oid4vci.CompactSigner;
 import org.omnione.did.wallet.exception.WalletException;
 import org.omnione.did.wallet.key.WalletManagerFactory;
 import org.omnione.did.wallet.key.WalletManagerInterface;
@@ -48,17 +48,22 @@ public class MockKeyDataProvider implements KeyDataProvider {
 
         WalletManagerInterface finalWalletManager = walletManager;
         CompactSigner signer = (keyId, hash) -> {
+          try {
             return finalWalletManager.generateCompactSignatureFromHash(keyId, hash);
+          } catch (WalletException e) {
+            throw new RuntimeException(e);
+          }
         };
 
         Map<String, Object> keyInfo = new HashMap<>();
         keyInfo.put("compactSigner", signer);
-        keyInfo.put("keyId", "assert");
+//        keyInfo.put("keyId", "assert");
 
         keyInfo.put("privateKey", PRIVATE_KEY);
         keyInfo.put("publicKey", PUBLIC_KEY);
 //        keyInfo.put("issuerDid", "did:omn:issuer");
-        keyInfo.put("issuerDid", "did:omn:issuer#assert");    // todo: KeyID 차후 수정
+        keyInfo.put("issuerKid", "did:omn:issuer?versionId=1#assert");
+        keyInfo.put("issuerkeyAlgorithm", "Secp256r1");
         keyInfo.put("credentialSchemaUrl", "https://credentials.gov.kr/identity_credential");
         return keyInfo;
     }
