@@ -96,8 +96,6 @@ OID4VCI SDK 서버 통합에 대한 자세한 내용은 아래 가이드를 참�
 
 - **OID4VCI SDK Errors**: OID4VCI SDK의 에러 코드 및 문제 해결 가이드.
     - [OID4VCI SDK Error Code Reference](docs/api/OID4VCISDKError.md)
-- **VC Issuer Errors**: VC Issuer의 에러 코드 및 문제 해결 가이드.
-    - [VC Issuer Error Code Reference](docs/api/VCISSUEError.md)
 
 ## Change Log
 
