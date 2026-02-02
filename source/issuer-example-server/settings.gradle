@@ -1,0 +1,3 @@
+rootProject.name = 'issuer-example-server'
+include 'did-oid4vci-sdk-server'
+include 'did-oid4vc-authorization-sdk-server'

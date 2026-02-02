@@ -1,0 +1,27 @@
+issuer:
+  base-url: http://10.48.17.124:8080
+  metadata-file-path: metadata/issuer_meta_univ_local.json
+  sdk:
+    credential-configurations:
+      StudentID:
+        format: open-did-vc
+        identifiers:
+          - TEC
+          - UCR
+      VerifiableIdSD:
+        format: sd-jwt
+        identifiers:
+          - NationalID
+          - mDL
+
+clients:
+  auth-server:
+    url: http://localhost:8080
+
+# Access Token을 발급한 인가서버의 JWKS 엔드포인트 주소
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${clients.auth-server.url}/oauth2/jwks

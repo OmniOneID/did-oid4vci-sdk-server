@@ -1,0 +1,21 @@
+# google login
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: "YOUR-ACTUAL-CLIENT-ID"
+            client-secret: "YOUR-ACTUAL-SECRET"
+            scope:
+              - openid
+              - profile
+              - email
+
+oid4vc:
+  auth:
+    issuer-url: http://10.48.17.124:8080  # authorization-server.issuer-url 대체
+    clients:
+      redirect-url: http://10.48.17.124:8080/auth/callback
+      issuer-server:
+        url: http://10.48.17.124:8080
