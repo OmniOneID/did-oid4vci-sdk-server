@@ -1,11 +1,11 @@
 {
-  "credential_issuer": "http://10.48.17.124:8080",
-  "authorization_server": ["http://10.48.17.124:8080"],
-  "credential_offer_endpoint": "http://10.48.17.124:8080/credential-offer",
-  "credential_endpoint": "http://10.48.17.124:8080/credential",
-  "nonce_endpoint": "http://10.48.17.124:8080/nonce",
-  "deferred_credential_endpoint": "http://10.48.17.124:8080/deferred_credential",
-  "notification_endpoint": "http://10.48.17.124:8080/notification",
+  "credential_issuer": "http://10.48.17.124:8082",
+  "authorization_server": ["http://10.48.17.124:8082"],
+  "credential_offer_endpoint": "http://10.48.17.124:8082/credential-offer",
+  "credential_endpoint": "http://10.48.17.124:8082/credential",
+  "nonce_endpoint": "http://10.48.17.124:8082/nonce",
+  "deferred_credential_endpoint": "http://10.48.17.124:8082/deferred_credential",
+  "notification_endpoint": "http://10.48.17.124:8082/notification",
   "credential_response_encryption_alg_values_supported": [
     "RSA-OAEP",
     "RSA-OAEP-256"

@@ -26,11 +26,13 @@ import org.bouncycastle.util.encoders.Base64;
 
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.util.List;
 import java.util.Map;
 
 public class SdJwtGenerator implements VcGenerator {
     @Override
     public String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws OID4VCIException {
+        System.out.println("SdJwtGenerator generate");
         try {
             String privateKey = (String) keyInfo.get("privateKey");
             String publicKey = (String) keyInfo.get("publicKey");

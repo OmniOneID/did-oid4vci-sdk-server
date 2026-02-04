@@ -40,7 +40,7 @@ public class MockKeyDataProvider implements KeyDataProvider {
         WalletManagerInterface walletManager = null;
         try {
             walletManager = WalletManagerFactory.getWalletManager(WalletManagerFactory.WalletManagerType.FILE);
-            walletManager.connect("/Users/sjkim/forten.wallet", "123456".toCharArray()); // modify to real path
+            walletManager.connect("forten.wallet", "123456".toCharArray()); // modify to real path
 
         } catch (WalletException e) {
             throw new RuntimeException(e);

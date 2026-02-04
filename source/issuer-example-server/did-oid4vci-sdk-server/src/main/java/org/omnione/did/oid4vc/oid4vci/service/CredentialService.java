@@ -33,19 +33,36 @@ import org.omnione.did.oid4vc.oid4vci.service.store.SessionStore;
 import org.omnione.did.oid4vc.oid4vci.spi.ProtocolIssuer;
 import org.omnione.did.oid4vc.oid4vci.util.Constants;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSVerifier;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jwt.SignedJWT;
+import org.omnione.did.oid4vc.oid4vci.util.VerifyUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.SecureRandom;
+import java.security.Security;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.security.interfaces.ECPublicKey;
+import java.security.interfaces.RSAPublicKey;
 import java.text.ParseException;
 import java.util.*;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.omnione.did.oid4vc.oid4vci.vc.format.generator.util.KeyUtil;
+import org.omnione.did.crypto.util.MultiBaseUtils;
+import org.omnione.did.crypto.enums.MultiBaseType;
+import org.omnione.did.crypto.exception.CryptoException;
+import java.math.BigInteger;
 
 @Service
 public class CredentialService {
@@ -250,6 +267,18 @@ public class CredentialService {
                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_MISSING, "Unsupported or missing proof type. 'jwt' proof is required.");
             }
 
+            if (request.getProof().getJwt() != null) {
+                String jwtString = request.getProof().getJwt();
+                SignedJWT signedJWT = SignedJWT.parse(jwtString);
+                JWSHeader header = signedJWT.getHeader();
+
+                if (header.getX509CertChain() != null && !header.getX509CertChain().isEmpty()) {
+                    verifyProofWithX5c(jwtString, header, signedJWT);
+                } else if (header.getKeyID() != null) {
+                    // todo : did로 수행
+                }
+            }
+
             // Conditional c_nonce verification
             String cNonceFromToken = accessToken.getClaimAsString("c_nonce");
 
@@ -347,5 +376,93 @@ public class CredentialService {
 
     private String generateTransactionId() {
         return UUID.randomUUID().toString();
+    }
+
+    private void verifyProofWithX5c(String jwtString, JWSHeader header, SignedJWT signedJWT) throws OID4VCIException {
+        try {
+            List<com.nimbusds.jose.util.Base64> x5c = header.getX509CertChain();
+            CertificateFactory certFactory = CertificateFactory.getInstance("X.509");
+            List<X509Certificate> certificates = new ArrayList<>();
+
+            for (com.nimbusds.jose.util.Base64 certBase64 : x5c) {
+                byte[] certBytes = certBase64.decode();
+                certificates.add((X509Certificate) certFactory.generateCertificate(new ByteArrayInputStream(certBytes)));
+            }
+
+            // 1. Chain Validation (including Root CA)
+            X509Certificate rootCert = null;
+            try (InputStream is = Files.newInputStream(Paths.get("rootCA.crt"))) {
+                rootCert = (X509Certificate) certFactory.generateCertificate(is);
+            } catch (Exception e) {
+                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Failed to load Root CA for verification");
+            }
+
+            for (int i = 0; i < certificates.size(); i++) {
+                X509Certificate cert = certificates.get(i);
+                cert.checkValidity(); // Check dates
+
+                if (i < certificates.size() - 1) {
+                    X509Certificate issuerCert = certificates.get(i + 1);
+                    cert.verify(issuerCert.getPublicKey()); // Verify signature against issuer
+                } else {
+                    // Last cert in x5c, verify against Root CA
+                    try {
+                        cert.verify(rootCert.getPublicKey());
+                    } catch (Exception e) {
+                         // Check if it IS the root (self-signed handling if x5c included root)
+                         if (!Arrays.equals(cert.getEncoded(), rootCert.getEncoded())) {
+                             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Certificate chain not trusted by local Root CA");
+                         }
+                    }
+                }
+            }
+            logger.info("x5c chain verification successful");
+
+            // 2. Verify Signature using the leaf certificate's public key
+            X509Certificate leafCert = certificates.get(0);
+            java.security.PublicKey publicKey = leafCert.getPublicKey();
+
+            if (publicKey instanceof ECPublicKey) {
+                try {
+                    // Compress Public Key
+                    ECPublicKey ecPublicKey = (ECPublicKey) publicKey;
+                    java.security.spec.ECPoint w = ecPublicKey.getW();
+                    BigInteger x = w.getAffineX();
+                    BigInteger y = w.getAffineY();
+
+                    byte[] xBytes = x.toByteArray();
+                    if (xBytes.length > 32) {
+                        byte[] tmp = new byte[32];
+                        System.arraycopy(xBytes, xBytes.length - 32, tmp, 0, 32);
+                        xBytes = tmp;
+                    } else if (xBytes.length < 32) {
+                        byte[] tmp = new byte[32];
+                        System.arraycopy(xBytes, 0, tmp, 32 - xBytes.length, xBytes.length);
+                        xBytes = tmp;
+                    }
+
+                    byte[] compressed = new byte[33];
+                    compressed[0] = y.testBit(0) ? (byte) 0x03 : (byte) 0x02;
+                    System.arraycopy(xBytes, 0, compressed, 1, 32);
+
+                    String compressedPubKeyMultibase = MultiBaseUtils.encode(compressed, MultiBaseType.base64);
+
+                    String signingInput = jwtString.substring(0, jwtString.lastIndexOf('.'));
+                    String signature = signedJWT.getSignature().toString();
+
+                    VerifyUtil.verifySignature(signingInput, signature, compressedPubKeyMultibase);
+                } catch (Exception e) {
+                    logger.error("Proof signature verification failed via KeyUtil: {}", e.getMessage());
+                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Proof signature verification failed");
+                }
+            } else {
+                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Unsupported public key type in x5c leaf certificate");
+            }
+
+        } catch (OID4VCIException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "x5c verification failed: " + e.getMessage(), e);
+        }
     }
 }

@@ -33,15 +33,15 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 		"com.example.did.oid4vc.issuer",
 		"org.omnione.did.oid4vc.oid4vci"
 })
-@EnableJpaAuditing
-@EnableJpaRepositories(basePackages = {
-		"com.example.did.oid4vc.issuer.db.repository",
-		"org.omnione.did.oid4vc.oid4vci"
-})
-@EntityScan(basePackages = {
-		"com.example.did.oid4vc.issuer.db.entity",
-		"org.omnione.did.oid4vc.oid4vci"
-})
+//@EnableJpaAuditing
+//@EnableJpaRepositories(basePackages = {
+//		"com.example.did.oid4vc.issuer.db.repository",
+//		"org.omnione.did.oid4vc.oid4vci"
+//})
+//@EntityScan(basePackages = {
+//		"com.example.did.oid4vc.issuer.db.entity",
+//		"org.omnione.did.oid4vc.oid4vci"
+//})
 @EnableConfigurationProperties(IssuerProperties.class)
 public class IssuerApplication {
 

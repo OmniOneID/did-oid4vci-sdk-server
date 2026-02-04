@@ -1,11 +1,11 @@
 {
-  "credential_issuer": "http://192.168.3.130:8096",
-  "authorization_server": ["http://192.168.3.130:18096"],
-  "credential_endpoint": "http://192.168.3.130:8096/credential",
-  "token_endpoint": "http://192.168.3.130:18096/oauth2/token",
-  "nonce_endpoint": "http://192.168.3.130:8096/nonce",
-  "deferred_credential_endpoint": "http://192.168.3.130:8096/deferred_credential",
-  "notification_endpoint": "http://192.168.3.130:8096/notification",
+  "credential_issuer": "http://192.168.3.130:8082",
+  "authorization_server": ["http://192.168.3.130:8082"],
+  "credential_offer_endpoint": "http://192.168.3.130:8082/credential-offer",
+  "credential_endpoint": "http://192.168.3.130:8082/credential",
+  "nonce_endpoint": "http://192.168.3.130:8082/nonce",
+  "deferred_credential_endpoint": "http://192.168.3.130:8082/deferred_credential",
+  "notification_endpoint": "http://192.168.3.130:8082/notification",
   "credential_response_encryption_alg_values_supported": [
     "RSA-OAEP",
     "RSA-OAEP-256"

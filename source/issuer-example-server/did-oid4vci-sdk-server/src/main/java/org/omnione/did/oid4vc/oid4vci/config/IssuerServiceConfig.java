@@ -20,6 +20,7 @@ import org.omnione.did.oid4vc.oid4vci.adapter.Oid4vcIssuer;
 import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
 import org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl.OpenDidVcGenerator;
 import org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl.SdJwtGenerator;
+import org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl.SdJwtGeneratorWithCert;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,6 +36,11 @@ public class IssuerServiceConfig {
         return new SdJwtGenerator();
     }
 
+    @Bean
+    public SdJwtGeneratorWithCert sdJwtGeneratorWithCert() {
+        return new SdJwtGeneratorWithCert();
+    }
+
     /**
      * Registers a ProtocolIssuer for SD-JWT based credentials.
      * It uses the generic Oid4vcUniversalIssuer adapter, injected with the specific SdJwtGenerator
@@ -42,15 +48,27 @@ public class IssuerServiceConfig {
      */
     @Bean
     public Oid4vcIssuer sdJwtProtocolIssuer(SdJwtGenerator sdJwtGenerator, IssuerSdkProperties properties) {
-        Set<String> credentialIdentifiers = properties.getIdentifiersByFormat("sd-jwt");
-        if (credentialIdentifiers.isEmpty()) {
-            // Fallback default
-            credentialIdentifiers = Set.of(
-                    "NationalID",
-                    "mDL",
-                    "VerifiableIdSD"
-            );
-        }
+//        Set<String> credentialIdentifiers = properties.getIdentifiersByFormat("dc+sd-jwt");
+//        if (credentialIdentifiers.isEmpty()) {
+//            // Fallback default
+//            credentialIdentifiers = Set.of(
+//                    "NationalID",
+//                    "mDL"
+//            );
+//        }
+        Set<String> credentialIdentifiers = Set.of("NationalID", "mDL");
+        return new Oid4vcIssuer(sdJwtGenerator, credentialIdentifiers);
+    }
+
+    @Bean
+    public Oid4vcIssuer sdJwtProtocolIssuerWithCert(SdJwtGeneratorWithCert sdJwtGenerator, IssuerSdkProperties properties) {
+        Set<String> credentialIdentifiers = Set.of("NationalIDCert");
+//        if (credentialIdentifiers.isEmpty()) {
+//            // Fallback default
+//            credentialIdentifiers = Set.of(
+//                    "NationalIDCert"
+//            );
+//        }
         return new Oid4vcIssuer(sdJwtGenerator, credentialIdentifiers);
     }
 

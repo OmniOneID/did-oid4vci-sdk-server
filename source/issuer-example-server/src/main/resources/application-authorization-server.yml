@@ -14,8 +14,8 @@ spring:
 
 oid4vc:
   auth:
-    issuer-url: http://10.48.17.124:8080  # authorization-server.issuer-url 대체
+    issuer-url: http://192.168.3.130:8082  # authorization-server.issuer-url 대체
     clients:
-      redirect-url: http://10.48.17.124:8080/auth/callback
+      redirect-url: http://192.168.3.130:8082/auth/callback
       issuer-server:
-        url: http://10.48.17.124:8080
+        url: http://192.168.3.130:8082

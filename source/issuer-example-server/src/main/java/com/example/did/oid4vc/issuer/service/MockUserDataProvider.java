@@ -28,7 +28,7 @@ public class MockUserDataProvider implements UserDataProvider {
     public Map<String, Object> getUserClaims(String userId, String credentialType) {
         // In a real application, fetch from DB using userId
         return switch (credentialType) {
-            case "mDL", "NationalID" -> Map.of(
+            case "mDL", "NationalID", "NationalIDCert" -> Map.of(
                     "given_name", "Raon",
                     "family_name", "Kim",
                     "birth_date", "1990-01-01",
