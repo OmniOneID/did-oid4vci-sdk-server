@@ -16,6 +16,8 @@
 
 package com.example.did.oid4vc.issuer.service;
 
+import lombok.RequiredArgsConstructor;
+import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
 import org.omnione.did.oid4vc.oid4vci.service.KeyDataProvider;
 import org.omnione.did.sdjwt.core.oid4vci.CompactSigner;
 import org.omnione.did.wallet.exception.WalletException;
@@ -23,11 +25,15 @@ import org.omnione.did.wallet.key.WalletManagerFactory;
 import org.omnione.did.wallet.key.WalletManagerInterface;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class MockKeyDataProvider implements KeyDataProvider {
+
+    private final IssuerProperties issuerProperties;
 
     @Override
     public Map<String, Object> getKeyInfo(String userId, String credentialType) {
@@ -40,7 +46,9 @@ public class MockKeyDataProvider implements KeyDataProvider {
         WalletManagerInterface walletManager = null;
         try {
             walletManager = WalletManagerFactory.getWalletManager(WalletManagerFactory.WalletManagerType.FILE);
-            walletManager.connect("forten.wallet", "123456".toCharArray()); // modify to real path
+            String walletFileName = issuerProperties.getWalletFileName() != null ? issuerProperties.getWalletFileName() : "forten.wallet";
+            String walletPath = Paths.get(issuerProperties.getDataDir(), walletFileName).toString();
+            walletManager.connect(walletPath, "123456".toCharArray());
 
         } catch (WalletException e) {
             throw new RuntimeException(e);

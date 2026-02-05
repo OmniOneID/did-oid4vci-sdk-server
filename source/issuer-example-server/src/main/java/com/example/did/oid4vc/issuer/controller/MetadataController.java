@@ -43,11 +43,23 @@ public class MetadataController {
     private final IssuerProperties issuerProperties;
 
     private Path getMetadataDirectory() {
-        String metadataFilePath = issuerProperties.getMetadataFilePath();
-        if (metadataFilePath == null || metadataFilePath.isBlank()) {
-            throw new IllegalStateException("issuer.metadata-file-path is not configured");
+        String dataDir = issuerProperties.getDataDir();
+        if (dataDir == null || dataDir.isBlank()) {
+            throw new IllegalStateException("issuer.data-dir is not configured");
         }
-        return Paths.get(metadataFilePath).getParent();
+        
+        // Use metadata directory within dataDir
+        Path metadataDir = Paths.get(dataDir, "metadata");
+        
+        // Ensure directory exists for metadata editor
+        if (!Files.exists(metadataDir)) {
+            try {
+                Files.createDirectories(metadataDir);
+            } catch (IOException e) {
+                log.error("Failed to create metadata directory at: {}", metadataDir, e);
+            }
+        }
+        return metadataDir;
     }
 
     @GetMapping("/metadata-page")

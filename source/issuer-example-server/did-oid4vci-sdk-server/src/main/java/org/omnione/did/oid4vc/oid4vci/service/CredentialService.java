@@ -48,6 +48,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -201,15 +202,19 @@ public class CredentialService {
     }
 
     public IssuerMetadataResponse getIssuerMetadata() throws OID4VCIException {
-        String filePath = issuerProperties.getMetadataFilePath();
-        if (filePath == null || filePath.isBlank()) {
+        String dataDir = issuerProperties.getDataDir();
+        String metadataFilePath = issuerProperties.getMetadataFilePath();
+        if (metadataFilePath == null || metadataFilePath.isBlank()) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_METADATA_LOAD_FAILED, "issuer.metadata-file-path is not configured in application.yml");
         }
-        try (InputStream is = Files.newInputStream(Paths.get(filePath))) {
+
+        Path fullPath = Paths.get(dataDir, metadataFilePath);
+
+        try (InputStream is = Files.newInputStream(fullPath)) {
             return objectMapper.readValue(is, IssuerMetadataResponse.class);
         } catch (IOException e) {
-            logger.error("Failed to load issuer metadata from path: {}", filePath, e);
-            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_METADATA_LOAD_FAILED, "Failed to load issuer metadata from path: " + filePath, e);
+            logger.error("Failed to load issuer metadata from path: {}", fullPath, e);
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_METADATA_LOAD_FAILED, "Failed to load issuer metadata from path: " + fullPath, e);
         }
     }
 
@@ -391,10 +396,12 @@ public class CredentialService {
 
             // 1. Chain Validation (including Root CA)
             X509Certificate rootCert = null;
-            try (InputStream is = Files.newInputStream(Paths.get("rootCA.crt"))) {
+            String rootCaFileName = issuerProperties.getRootCaFileName() != null ? issuerProperties.getRootCaFileName() : "rootCA.crt";
+            Path rootCaPath = Paths.get(issuerProperties.getDataDir(), rootCaFileName);
+            try (InputStream is = Files.newInputStream(rootCaPath)) {
                 rootCert = (X509Certificate) certFactory.generateCertificate(is);
             } catch (Exception e) {
-                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Failed to load Root CA for verification");
+                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Failed to load Root CA for verification from: " + rootCaPath);
             }
 
             for (int i = 0; i < certificates.size(); i++) {

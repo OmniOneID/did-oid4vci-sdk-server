@@ -22,5 +22,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Data
 @ConfigurationProperties(prefix = "issuer")
 public class IssuerProperties {
+    private String baseUrl;
+    private String dataDir;
     private String metadataFilePath;
+    private String rootCaFileName;
+    private String walletFileName;
 }

@@ -23,12 +23,10 @@ import org.bouncycastle.jce.spec.ECPublicKeySpec;
 import org.bouncycastle.math.ec.ECCurve;
 import org.bouncycastle.math.ec.ECPoint;
 
-import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 
 public class KeyUtil {
     public static PrivateKey getPrivateKeyObject(byte[] key) {
@@ -65,5 +63,4 @@ public class KeyUtil {
             throw new RuntimeException(e);
         }
     }
-
 }
