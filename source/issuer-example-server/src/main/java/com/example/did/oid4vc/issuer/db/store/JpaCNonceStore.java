@@ -33,7 +33,7 @@ public class JpaCNonceStore implements CNonceStore {
     private final Oid4vcCnonceRepository repository;
 
     @Override
-    public void save(String cNonce, String accessToken) {
+    public void save(String cNonce) {
         Oid4vcCnonceEntity entity = new Oid4vcCnonceEntity();
         entity.setCnonce(cNonce);
         entity.setExpiresAt(LocalDateTime.now().plusMinutes(10)); 

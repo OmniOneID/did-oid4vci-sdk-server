@@ -26,22 +26,17 @@ public class InMemoryCNonceStore implements CNonceStore {
     private final Map<String, String> cNonceStore = new ConcurrentHashMap<>();
 
     @Override
-    public void save(String cNonce, String accessToken) {
-        cNonceStore.put(accessToken, cNonce);
-    }
-
-
-    public String getCNonce(String accessToken) {
-        return cNonceStore.get(accessToken);
+    public void save(String cNonce) {
+        cNonceStore.put(cNonce, cNonce);
     }
 
     @Override
     public boolean contains(String cNonce) {
-        return cNonceStore.containsValue(cNonce);
+        return cNonceStore.containsKey(cNonce);
     }
 
     @Override
     public void remove(String cNonce) {
-        cNonceStore.values().remove(cNonce);
+        cNonceStore.remove(cNonce);
     }
 }

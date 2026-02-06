@@ -16,20 +16,19 @@
 
 package org.omnione.did.oid4vc.oid4vci.service;
 
+import org.omnione.did.oid4vc.oid4vci.dto.credential.*;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
-import org.omnione.did.oid4vc.oid4vci.dto.credential.Credential;
-import org.omnione.did.oid4vc.oid4vci.dto.credential.CredentialRequest;
-import org.omnione.did.oid4vc.oid4vci.dto.credential.CredentialResponse;
-import org.omnione.did.oid4vc.oid4vci.dto.credential.DeferredIssuanceResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.credentialoffer.*;
 import org.omnione.did.oid4vc.oid4vci.api.dto.PreAuthorizeResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.metadata.IssuerMetadataResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.nonce.NonceResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.notification.NotificationRequest;
+import org.omnione.did.oid4vc.oid4vci.service.store.CNonceStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.CredentialOfferStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.SessionStore;
+import org.omnione.did.oid4vc.oid4vci.service.store.CNonceStore;
 import org.omnione.did.oid4vc.oid4vci.spi.ProtocolIssuer;
 import org.omnione.did.oid4vc.oid4vci.util.Constants;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,8 +49,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.SecureRandom;
-import java.security.Security;
+import java.security.*;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPublicKey;
@@ -79,6 +78,7 @@ public class CredentialService {
     private final CredentialIssuerFeignService credentialIssuerFeignService;
     private final CredentialOfferStore credentialOfferStore;
     private final SessionStore sessionStore;
+    private final CNonceStore cNonceStore;
 
     public CredentialService(IssuerProperties issuerProperties,
                              List<ProtocolIssuer> protocolIssuers,
@@ -88,7 +88,8 @@ public class CredentialService {
                              ObjectMapper objectMapper,
                              CredentialIssuerFeignService credentialIssuerFeignService,
                              CredentialOfferStore credentialOfferStore,
-                             SessionStore sessionStore) {
+                             SessionStore sessionStore,
+                             CNonceStore cNonceStore) {
         this.issuerProperties = issuerProperties;
         this.protocolIssuers = protocolIssuers;
         this.userDataProvider = userDataProvider;
@@ -98,6 +99,7 @@ public class CredentialService {
         this.credentialIssuerFeignService = credentialIssuerFeignService;
         this.credentialOfferStore = credentialOfferStore;
         this.sessionStore = sessionStore;
+        this.cNonceStore = cNonceStore;
     }
 
     public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request) throws OID4VCIException {
@@ -185,20 +187,15 @@ public class CredentialService {
         return createCredentialOffer(request, null, grantType);
     }
 
-    // todo: admin?
     private Set<String> getConfigurationIds() throws OID4VCIException {
-        List<String> targetCredentialIds = List.of("VerifiableIdSD", "StudentID");
-        Set<String> configurationIds = new HashSet<>();
-
-        for (String id : targetCredentialIds) {
-            if (getIssuerMetadata().getCredentialConfigurationsSupported().containsKey(id)) {
-                configurationIds.add(id);
-            } else {
-                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_CREDENTIAL_NOT_FOUND, "Requested credential configuration ID not found: " + id);
-            }
+        IssuerMetadataResponse metadata = getIssuerMetadata();
+        Map<String, Object> configurationsSupported = metadata.getCredentialConfigurationsSupported();
+        
+        if (configurationsSupported == null || configurationsSupported.isEmpty()) {
+            return Collections.emptySet();
         }
-        return configurationIds;
 
+        return configurationsSupported.keySet();
     }
 
     public IssuerMetadataResponse getIssuerMetadata() throws OID4VCIException {
@@ -242,7 +239,10 @@ public class CredentialService {
 
     public NonceResponse handleNonce() {
         NonceResponse response = new NonceResponse();
-        response.setCNonce(generateCNonce());
+        String cNonce = generateCNonce();
+        response.setCNonce(cNonce);
+
+        cNonceStore.save(cNonce);
 
         return response;
     }
@@ -268,50 +268,75 @@ public class CredentialService {
                         "'credential_configuration_id' and 'credential_identifier' MUST NOT be used together.");
             }
 
-            if (request.getProof() == null || !"jwt".equals(request.getProof().getProofType())) {
-                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_MISSING, "Unsupported or missing proof type. 'jwt' proof is required.");
-            }
+            if (request.getProofs() != null) {
+                Proofs proofs = request.getProofs();
+                boolean hasDiVp = proofs.getDiVp() != null && !proofs.getDiVp().isEmpty();
+                boolean hasJwt = proofs.getJwt() != null && !proofs.getJwt().isEmpty();
+                boolean hasAttestation = proofs.getAttestation() != null && !proofs.getAttestation().isEmpty();
 
-            if (request.getProof().getJwt() != null) {
-                String jwtString = request.getProof().getJwt();
-                SignedJWT signedJWT = SignedJWT.parse(jwtString);
-                JWSHeader header = signedJWT.getHeader();
+                int proofCount = (hasDiVp ? 1 : 0) + (hasJwt ? 1 : 0) + (hasAttestation ? 1 : 0);
 
-                if (header.getX509CertChain() != null && !header.getX509CertChain().isEmpty()) {
-                    verifyProofWithX5c(jwtString, header, signedJWT);
-                } else if (header.getKeyID() != null) {
-                    // todo : did로 수행
+                if (proofCount == 0) {
+                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_MISSING, "The 'proofs' object is empty.");
                 }
-            }
-
-            // Conditional c_nonce verification
-            String cNonceFromToken = accessToken.getClaimAsString("c_nonce");
-
-            // Perform proof verification only when c_nonce is present in the Access Token.
-            if (cNonceFromToken != null && !cNonceFromToken.isBlank()) {
-                logger.info("c_nonce found in Access Token. Performing proof validation.");
-
-                if (request.getProof() == null || !"jwt".equals(request.getProof().getProofType())) {
-                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_MISSING,
-                            "Unsupported or missing proof type. 'jwt' proof is required when c_nonce is present.");
+                if (proofCount > 1) {
+                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                            "Multiple proof types detected. Provide only one of 'di_vp', 'jwt', or 'attestation'.");
                 }
 
-                String proofJwtString = request.getProof().getJwt();
-                SignedJWT proofJwt = SignedJWT.parse(proofJwtString);
-                String nonceFromProof = proofJwt.getJWTClaimsSet().getStringClaim("nonce");
+                if (hasJwt) {
+                    for (String jwtStr : proofs.getJwt()) {
+                        SignedJWT signedJWT = SignedJWT.parse(jwtStr);
 
-                logger.info("c_nonce from Access Token: [{}]", cNonceFromToken);
-                logger.info("  nonce from Proof JWT   : [{}]", nonceFromProof);
+                        String nonceFromProof = signedJWT.getJWTClaimsSet().getStringClaim("nonce");
+                        if (nonceFromProof != null && !nonceFromProof.isEmpty()) {
+                            if (cNonceStore.contains(nonceFromProof)) {
+                                logger.info("c_nonce verification successful. Removing from store: {}", nonceFromProof);
+                                cNonceStore.remove(nonceFromProof);
+                            } else {
+                                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID_NONCE, "c_nonce verification failed.");
+                            }
+                        }
 
-                if (!cNonceFromToken.equals(nonceFromProof)) {
-                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID_NONCE,
-                            "Invalid c_nonce. Proof nonce does not match c_nonce from the access token.");
+                        handleJwtSignatureVerification(jwtStr, signedJWT);
+                    }
                 }
-                logger.info("c_nonce verification successful.");
+                else if (hasDiVp) {
+                    for (String vpStr : proofs.getDiVp()) {
+                        // TODO: VP 파싱 로직에서 challenge 추출 필요
+                        // String challengeFromProof = parseChallengeFromVp(vpStr); 
+                        String challengeFromProof = null; // 임시
 
+                        if (challengeFromProof != null && !challengeFromProof.isEmpty()) {
+                            if (cNonceStore.contains(challengeFromProof)) {
+                                logger.info("c_nonce(challenge) verification successful. Removing from store: {}", challengeFromProof);
+                                cNonceStore.remove(challengeFromProof);
+                            } else {
+                                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID_NONCE, "c_nonce verification failed.");
+                            }
+                        }
+                        // TODO: VP 서명 검증 호출 (domain 필드 검증 포함)
+                    }
+                }
+                else if (hasAttestation) {
+                    for (String attStr : proofs.getAttestation()) {
+                        SignedJWT attestationJWT = SignedJWT.parse(attStr);
+
+                        // c_nonce 검증 (Attestation은 JWT 형식이므로 'nonce' 파라미터 사용)
+                        String nonceFromAtt = attestationJWT.getJWTClaimsSet().getStringClaim("nonce");
+                        if (nonceFromAtt != null && !nonceFromAtt.isEmpty()) {
+                            if (cNonceStore.contains(nonceFromAtt)) {
+                                logger.info("c_nonce(attestation) verification successful. Removing from store: {}", nonceFromAtt);
+                                cNonceStore.remove(nonceFromAtt);
+                            } else {
+                                logger.info("c_nonce(attestation) not found in store. Skipping validation.");
+                            }
+                        }
+                        // TODO: Attestation 서명 및 alg 검증 호출
+                    }
+                }
             } else {
-                // If c_nonce is absent, assume tx_code flow and skip proof validation.
-                logger.info("No c_nonce in Access Token. Assuming tx_code flow, skipping proof validation.");
+                logger.info("No proofs provided. Skipping proof validation.");
             }
 
             // Extract User ID from Access Token
@@ -383,6 +408,14 @@ public class CredentialService {
         return UUID.randomUUID().toString();
     }
 
+    private void handleJwtSignatureVerification(String jwt, SignedJWT signedJWT) throws OID4VCIException {
+        JWSHeader header = signedJWT.getHeader();
+        if (header.getX509CertChain() != null && !header.getX509CertChain().isEmpty()) {
+            verifyProofWithX5c(jwt, header, signedJWT);
+        } else if (header.getKeyID() != null) {
+            // TODO: DID(KeyID)를 이용한 검증 로직 수행
+        }
+    }
     private void verifyProofWithX5c(String jwtString, JWSHeader header, SignedJWT signedJWT) throws OID4VCIException {
         try {
             List<com.nimbusds.jose.util.Base64> x5c = header.getX509CertChain();
@@ -394,13 +427,13 @@ public class CredentialService {
                 certificates.add((X509Certificate) certFactory.generateCertificate(new ByteArrayInputStream(certBytes)));
             }
 
-            // 1. Chain Validation (including Root CA)
+            // Chain Validation (including Root CA)
             X509Certificate rootCert = null;
             String rootCaFileName = issuerProperties.getRootCaFileName() != null ? issuerProperties.getRootCaFileName() : "rootCA.crt";
             Path rootCaPath = Paths.get(issuerProperties.getDataDir(), rootCaFileName);
             try (InputStream is = Files.newInputStream(rootCaPath)) {
                 rootCert = (X509Certificate) certFactory.generateCertificate(is);
-            } catch (Exception e) {
+            } catch (IOException e) {
                  throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Failed to load Root CA for verification from: " + rootCaPath);
             }
 
@@ -415,7 +448,8 @@ public class CredentialService {
                     // Last cert in x5c, verify against Root CA
                     try {
                         cert.verify(rootCert.getPublicKey());
-                    } catch (Exception e) {
+                    } catch (InvalidKeyException | CertificateException | NoSuchAlgorithmException |
+                             NoSuchProviderException | SignatureException e) {
                          // Check if it IS the root (self-signed handling if x5c included root)
                          if (!Arrays.equals(cert.getEncoded(), rootCert.getEncoded())) {
                              throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Certificate chain not trusted by local Root CA");
@@ -425,7 +459,7 @@ public class CredentialService {
             }
             logger.info("x5c chain verification successful");
 
-            // 2. Verify Signature using the leaf certificate's public key
+            // Verify Signature using the leaf certificate's public key
             X509Certificate leafCert = certificates.get(0);
             java.security.PublicKey publicKey = leafCert.getPublicKey();
 
@@ -458,7 +492,7 @@ public class CredentialService {
                     String signature = signedJWT.getSignature().toString();
 
                     VerifyUtil.verifySignature(signingInput, signature, compressedPubKeyMultibase);
-                } catch (Exception e) {
+                } catch (CryptoException e) {
                     logger.error("Proof signature verification failed via KeyUtil: {}", e.getMessage());
                     throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Proof signature verification failed");
                 }
@@ -466,9 +500,8 @@ public class CredentialService {
                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Unsupported public key type in x5c leaf certificate");
             }
 
-        } catch (OID4VCIException e) {
-            throw e;
-        } catch (Exception e) {
+        } catch (NullPointerException | CertificateException | NoSuchAlgorithmException | InvalidKeyException |
+                 NoSuchProviderException | SignatureException e) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "x5c verification failed: " + e.getMessage(), e);
         }
     }

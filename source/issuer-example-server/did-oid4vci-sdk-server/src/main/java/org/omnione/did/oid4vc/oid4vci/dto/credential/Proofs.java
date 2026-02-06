@@ -17,27 +17,24 @@
 package org.omnione.did.oid4vc.oid4vci.dto.credential;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
+import lombok.Setter;
 
-public class Proof {
+import java.util.List;
 
-    @JsonProperty("proof_type")
-    private String proofType;
+@Getter
+@Setter
+public class Proofs {
 
-    private String jwt;
+    @JsonProperty("jwt")
+    private List<String> jwt;
 
-    public String getProofType() {
-        return proofType;
-    }
+    @JsonProperty("di_vp")
+    private List<String> diVp;
 
-    public void setProofType(String proofType) {
-        this.proofType = proofType;
-    }
+    @JsonProperty("attestation")
+    private List<String> attestation;
 
-    public String getJwt() {
-        return jwt;
-    }
 
-    public void setJwt(String jwt) {
-        this.jwt = jwt;
-    }
+
 }

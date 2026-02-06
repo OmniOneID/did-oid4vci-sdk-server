@@ -17,8 +17,7 @@
 package org.omnione.did.oid4vc.oid4vci.service.store;
 
 public interface CNonceStore {
-    void save(String cNonce, String accessToken);
+    void save(String cNonce);
     boolean contains(String cNonce);
-    // 검증 후 삭제 등의 로직이 필요하다면 추가
     void remove(String cNonce);
 }

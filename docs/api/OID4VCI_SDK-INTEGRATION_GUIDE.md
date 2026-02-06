@@ -60,7 +60,9 @@ Define metadata paths, external service URLs, and security settings required for
 ```yaml
 issuer:
   base-url: http://10.48.17.124:8080
-  metadata-file-path: metadata/issuer_meta_univ_local.json # Path to metadata file
+  data-dir: /path/to/data # Directory containing metadata and certificates
+  metadata-file-path: metadata/issuer_meta_univ_local.json # Path to metadata file (relative to data-dir)
+  root-ca-file-name: rootCA.crt # (Optional) Root CA for x5c proof verification
   sdk:
     credential-configurations:
       StudentID:
@@ -186,6 +188,7 @@ public class DynamicEndpointConfig {
         // Read metadata URLs and map them to controller methods
         registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class);
         registerEndpoint(metadata.getCredentialEndpoint(), RequestMethod.POST, "issueCredential", CredentialRequest.class, Jwt.class);
+        registerEndpoint(metadata.getNotificationEndpoint(), RequestMethod.POST, "handleNotification", NotificationRequest.class);
         // ... Register other endpoints
     }
 }
@@ -214,6 +217,12 @@ public class CredentialIssuanceController {
     // When using PathVariable
     public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String requestId) {
         return credentialService.processCredentialOffer(requestId, ...);
+    }
+
+    // Notification handling
+    public ResponseEntity<Void> handleNotification(@RequestBody NotificationRequest request) {
+        credentialService.handleNotification(request);
+        return ResponseEntity.ok().build();
     }
 }
 ```

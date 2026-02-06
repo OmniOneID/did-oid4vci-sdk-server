@@ -36,6 +36,7 @@ OID4VCI SDK Server API
         - [1.1.4 getDeferredCredential](#114-getdeferredcredential)
         - [1.1.5 getIssuerMetadata](#115-getissuermetadata)
         - [1.1.6 handleNonce](#116-handlenonce)
+        - [1.1.7 handleNotification](#117-handlenotification)
     - [1.2 IssuanceGatewayService](#12-issuancegatewayservice)
         - [1.2.1 generateCredentialOfferUri](#121-generatecredentialofferuri)
 - [2. Interfaces (SPI)](#2-interfaces-spi)
@@ -45,9 +46,12 @@ OID4VCI SDK Server API
     - [2.4 Store Interfaces](#24-store-interfaces)
 - [3. Data Classes](#3-data-classes)
     - [3.1 CredentialRequest](#31-credentialrequest)
-    - [3.2 CredentialResponse](#32-credentialresponse)
-    - [3.3 IssuerMetadataResponse](#33-issuermetadataresponse)
-    - [3.4 PreAuthorizeResponse](#34-preauthorizeresponse)
+    - [3.2 Proofs](#32-proofs)
+    - [3.3 CredentialResponse](#33-credentialresponse)
+    - [3.4 IssuerMetadataResponse](#34-issuermetadataresponse)
+    - [3.5 PreAuthorizeResponse](#35-preauthorizeresponse)
+    - [3.6 DeferredIssuanceResponse](#36-deferredissuanceresponse)
+    - [3.7 NotificationRequest](#37-notificationrequest)
 
 <div style="page-break-after: always;"></div>
 
@@ -223,6 +227,31 @@ public Object issueCredential(CredentialRequest request, Jwt accessToken) throws
 
 <br>
 
+### 1.1.7 handleNotification
+
+### Class Name
+`CredentialService`
+
+### Function Name
+`handleNotification`
+
+### Function Introduction
+`Processes a notification from the wallet (e.g., successful VC storage).`
+
+### Input Parameters
+
+| Parameter | Type | Description | **M/O** | **Note** |
+|-----------|------|-------------|---------|----------|
+| request | NotificationRequest | Notification details | M | |
+
+### Function Declaration
+
+```java
+public void handleNotification(NotificationRequest request)
+```
+
+<br>
+
 ## 1.2 IssuanceGatewayService
 
 ### 1.2.1 generateCredentialOfferUri
@@ -304,9 +333,18 @@ public interface ProtocolIssuer {
 |----------|------|-------------|
 | credential_configuration_id | String | The ID of the requested credential configuration |
 | credential_identifier | String | Credential identifier |
-| proof | Proof | Proof of possession data |
+| proofs | Proofs | Proof of possession data |
 
-## 3.2 CredentialResponse
+## 3.2 Proofs
+`Container for various types of proofs.`
+
+| Property | Type | Description |
+|----------|------|-------------|
+| jwt | List\<String\> | JWT-based proofs |
+| di_vp | List\<String\> | DI-VP based proofs |
+| attestation | List\<String\> | Attestation-based proofs |
+
+## 3.3 CredentialResponse
 `Response data returned to the client upon successful credential issuance.`
 
 | Property | Type | Description |
@@ -315,7 +353,7 @@ public interface ProtocolIssuer {
 | c_nonce | String | Nonce to be used in the next request (Optional) |
 | c_nonce_expires_in | Integer | Expiration time of the Nonce (Optional) |
 
-## 3.3 IssuerMetadataResponse
+## 3.4 IssuerMetadataResponse
 `Metadata response data defining the Issuer's information.`
 
 | Property | Type | Description |
@@ -324,7 +362,7 @@ public interface ProtocolIssuer {
 | credential_endpoint | String | Credential issuance endpoint |
 | credential_configurations_supported | Map | List of supported credential configurations |
 
-## 3.4 PreAuthorizeResponse
+## 3.5 PreAuthorizeResponse
 `Pre-Authorized Code information received from the Authorization Server.`
 
 | Property | Type | Description |
@@ -332,3 +370,20 @@ public interface ProtocolIssuer {
 | pre-authorized_code | String | Pre-authorized code |
 | user_pin_required | boolean | Whether a PIN code is required |
 | expires_in | int | Expiration time in seconds |
+
+## 3.6 DeferredIssuanceResponse
+`Response returned when credential issuance is deferred.`
+
+| Property | Type | Description |
+|----------|------|-------------|
+| transaction_id | String | Transaction identifier for deferred issuance |
+| interval | long | Polling interval in seconds |
+
+## 3.7 NotificationRequest
+`Request data for notification events.`
+
+| Property | Type | Description |
+|----------|------|-------------|
+| notification_id | String | Notification identifier |
+| event | String | Event type |
+| event_description | String | Description of the event |

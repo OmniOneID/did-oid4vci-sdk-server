@@ -60,7 +60,9 @@ Issuer SDK 동작에 필요한 메타데이터 경로, 외부 서비스 URL, 보
 ```yaml
 issuer:
   base-url: http://10.48.17.124:8080
-  metadata-file-path: metadata/issuer_meta_univ_local.json # 메타데이터 파일 경로
+  data-dir: /path/to/data # 메타데이터 및 인증서가 포함된 디렉토리
+  metadata-file-path: metadata/issuer_meta_univ_local.json # 메타데이터 파일 경로 (data-dir 상대 경로)
+  root-ca-file-name: rootCA.crt # (선택) x5c proof 검증을 위한 Root CA
   sdk:
     credential-configurations:
       StudentID:
@@ -186,6 +188,7 @@ public class DynamicEndpointConfig {
         // 메타데이터 URL을 읽어 컨트롤러 메서드에 매핑
         registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class);
         registerEndpoint(metadata.getCredentialEndpoint(), RequestMethod.POST, "issueCredential", CredentialRequest.class, Jwt.class);
+        registerEndpoint(metadata.getNotificationEndpoint(), RequestMethod.POST, "handleNotification", NotificationRequest.class);
         // ... 기타 Endpoint 등록
     }
 }
@@ -214,6 +217,12 @@ public class CredentialIssuanceController {
     // PathVariable을 사용하는 경우
     public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String requestId) {
         return credentialService.processCredentialOffer(requestId, ...);
+    }
+
+    // 알림 처리
+    public ResponseEntity<Void> handleNotification(@RequestBody NotificationRequest request) {
+        credentialService.handleNotification(request);
+        return ResponseEntity.ok().build();
     }
 }
 ```

@@ -29,6 +29,6 @@ public class CredentialRequest {
     @JsonProperty("credential_identifier")
     private String credentialIdentifier;
 
-    @JsonProperty("proof")
-    private Proof proof;
+    @JsonProperty("proofs")
+    private Proofs proofs;
 }

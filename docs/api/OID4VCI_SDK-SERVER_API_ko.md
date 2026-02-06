@@ -36,6 +36,7 @@ OID4VCI SDK Server API
         - [1.1.4 getDeferredCredential](#114-getdeferredcredential)
         - [1.1.5 getIssuerMetadata](#115-getissuermetadata)
         - [1.1.6 handleNonce](#116-handlenonce)
+        - [1.1.7 handleNotification](#117-handlenotification)
     - [1.2 IssuanceGatewayService](#12-issuancegatewayservice)
         - [1.2.1 generateCredentialOfferUri](#121-generatecredentialofferuri)
 - [2. Interfaces (SPI)](#2-interfaces-spi)
@@ -45,9 +46,12 @@ OID4VCI SDK Server API
     - [2.4 Store Interfaces](#24-store-interfaces)
 - [3. Data Classes](#3-data-classes)
     - [3.1 CredentialRequest](#31-credentialrequest)
-    - [3.2 CredentialResponse](#32-credentialresponse)
-    - [3.3 IssuerMetadataResponse](#33-issuermetadataresponse)
-    - [3.4 PreAuthorizeResponse](#34-preauthorizeresponse)
+    - [3.2 Proofs](#32-proofs)
+    - [3.3 CredentialResponse](#33-credentialresponse)
+    - [3.4 IssuerMetadataResponse](#34-issuermetadataresponse)
+    - [3.5 PreAuthorizeResponse](#35-preauthorizeresponse)
+    - [3.6 DeferredIssuanceResponse](#36-deferredissuanceresponse)
+    - [3.7 NotificationRequest](#37-notificationrequest)
 
 <div style="page-break-after: always;"></div>
 
@@ -224,6 +228,31 @@ public Object issueCredential(CredentialRequest request, Jwt accessToken) throws
 
 <br>
 
+### 1.1.7 handleNotification
+
+### Class Name
+`CredentialService`
+
+### Function Name
+`handleNotification`
+
+### Function Introduction
+`월렛으로부터의 알림(예: VC 저장 성공 등)을 처리합니다.`
+
+### Input Parameters
+
+| Parameter | Type | Description | **M/O** | **비고** |
+|-----------|------|-------------|---------|---------|
+| request | NotificationRequest | 알림 상세 정보 | M | |
+
+### Function Declaration
+
+```java
+public void handleNotification(NotificationRequest request)
+```
+
+<br>
+
 ## 1.2 IssuanceGatewayService
 
 ### 1.2.1 generateCredentialOfferUri
@@ -305,9 +334,18 @@ public interface ProtocolIssuer {
 |----------|------|-------------|
 | credential_configuration_id | String | 요청하는 자격증명 설정 ID |
 | credential_identifier | String | 자격증명 식별자 |
-| proof | Proof | 소유 증명 데이터 |
+| proofs | Proofs | 소유 증명 데이터 |
 
-## 3.2 CredentialResponse
+## 3.2 Proofs
+`다양한 유형의 소유 증명 데이터를 담는 컨테이너입니다.`
+
+| Property | Type | Description |
+|----------|------|-------------|
+| jwt | List\<String\> | JWT 기반 소유 증명 목록 |
+| di_vp | List\<String\> | DI-VP 기반 소유 증명 목록 |
+| attestation | List\<String\> | Attestation 기반 소유 증명 목록 |
+
+## 3.3 CredentialResponse
 `자격증명 발급 성공 시 클라이언트에 반환되는 응답 데이터입니다.`
 
 | Property | Type | Description |
@@ -316,7 +354,7 @@ public interface ProtocolIssuer {
 | c_nonce | String | 다음 요청 시 사용할 Nonce (Optional) |
 | c_nonce_expires_in | Integer | Nonce 만료 시간 (Optional) |
 
-## 3.3 IssuerMetadataResponse
+## 3.4 IssuerMetadataResponse
 `발급자의 정보를 정의하는 메타데이터 응답 데이터입니다.`
 
 | Property | Type | Description |
@@ -325,7 +363,7 @@ public interface ProtocolIssuer {
 | credential_endpoint | String | 자격증명 발급 엔드포인트 |
 | credential_configurations_supported | Map | 지원하는 자격증명 설정 목록 |
 
-## 3.4 PreAuthorizeResponse
+## 3.5 PreAuthorizeResponse
 `인가 서버로부터 수신된 Pre-Authorized Code 정보입니다.`
 
 | Property | Type | Description |
@@ -333,3 +371,20 @@ public interface ProtocolIssuer {
 | pre-authorized_code | String | 사전 인가 코드 |
 | user_pin_required | boolean | PIN 코드 필요 여부 |
 | expires_in | int | 만료 시간 |
+
+## 3.6 DeferredIssuanceResponse
+`자격증명 발급이 지연될 때 반환되는 응답 데이터입니다.`
+
+| Property | Type | Description |
+|----------|------|-------------|
+| transaction_id | String | 지연 발급 트랜잭션 식별자 |
+| interval | long | 폴링 간격 (초 단위) |
+
+## 3.7 NotificationRequest
+`알림 이벤트에 대한 요청 데이터입니다.`
+
+| Property | Type | Description |
+|----------|------|-------------|
+| notification_id | String | 알림 식별자 |
+| event | String | 이벤트 유형 |
+| event_description | String | 이벤트 상세 설명 |
