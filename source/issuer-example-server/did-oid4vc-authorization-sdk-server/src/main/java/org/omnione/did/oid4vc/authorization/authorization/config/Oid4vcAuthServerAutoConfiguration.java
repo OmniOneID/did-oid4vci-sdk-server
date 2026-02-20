@@ -37,11 +37,13 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -55,6 +57,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.authorization.InMemoryOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -70,12 +73,14 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.util.StringUtils;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -93,6 +98,7 @@ public class Oid4vcAuthServerAutoConfiguration {
     @ConditionalOnMissingBean(name = "authorizationServerSecurityFilterChain")
     public SecurityFilterChain authorizationServerSecurityFilterChain(
             HttpSecurity http,
+            RegisteredClientRepository registeredClientRepository,
             PreAuthorizedCodeGrantAuthenticationProvider preAuthorizedCodeGrantAuthenticationProvider,
             CustomTokenResponseHandler customTokenResponseHandler) throws Exception {
 
@@ -103,9 +109,57 @@ public class Oid4vcAuthServerAutoConfiguration {
 
         authorizationServerConfigurer.oidc(Customizer.withDefaults());
 
+        authorizationServerConfigurer
+                .authorizationServerMetadataEndpoint(metadataEndpoint ->
+                        metadataEndpoint.authorizationServerMetadataCustomizer(metadata -> {
+                            metadata.claim("token_endpoint_auth_methods_supported", List.of("none", "urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"));
+                            metadata.claim("grant_types_supported", List.of("authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:pre-authorized_code"));
+                        })
+                )
+                .clientAuthentication(clientAuthentication ->
+                        clientAuthentication
+                                .authenticationConverter(request -> {
+                                    String clientId = request.getParameter("client_id");
+                                    String clientAssertionType = request.getParameter("client_assertion_type");
+
+                                    if ("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation".equals(clientAssertionType)) {
+                                        if (!StringUtils.hasText(clientId)) {
+                                            clientId = "oid4vci-android";
+                                        }
+                                        return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
+                                    }
+
+                                    if ("oid4vci-android".equals(clientId) || "oid4vci-ios".equals(clientId)) {
+                                        return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
+                                    }
+                                    return null;
+                                })
+                                .authenticationProvider(new AuthenticationProvider() {
+                                    @Override
+                                    public Authentication authenticate(Authentication authentication) throws AuthenticationException {
+                                        OAuth2ClientAuthenticationToken clientAuth = (OAuth2ClientAuthenticationToken) authentication;
+                                        if (ClientAuthenticationMethod.NONE.equals(clientAuth.getClientAuthenticationMethod())) {
+                                            String clientId = clientAuth.getPrincipal().toString();
+                                            if ("oid4vci-android".equals(clientId) || "oid4vci-ios".equals(clientId)) {
+                                                RegisteredClient registeredClient = registeredClientRepository.findByClientId(clientId);
+                                                if (registeredClient != null) {
+                                                    return new OAuth2ClientAuthenticationToken(registeredClient, clientAuth.getClientAuthenticationMethod(), null);
+                                                }
+                                            }
+                                        }
+                                        return null;
+                                    }
+
+                                    @Override
+                                    public boolean supports(Class<?> authentication) {
+                                        return OAuth2ClientAuthenticationToken.class.isAssignableFrom(authentication);
+                                    }
+                                })
+                );
+
         http
                 .securityMatcher(endpointsMatcher)
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
                 .csrf(csrf -> csrf.ignoringRequestMatchers(endpointsMatcher))
                 .exceptionHandling(exceptions ->
                         exceptions.authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/login"))
@@ -208,23 +262,26 @@ public class Oid4vcAuthServerAutoConfiguration {
         RegisteredClient androidClient = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId("oid4vci-android")
                 .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                .clientAuthenticationMethod(new ClientAuthenticationMethod("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"))
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)
                 .redirectUri("org.omnione.did.sdk.oid4vc://callback")
                 .scope(OidcScopes.OPENID)
                 .scope("UniversityDegree")
-                .clientSettings(ClientSettings.builder().requireProofKey(true).build())
+                .scope("eu.europa.ec.eudi.pid_vc_sd_jwt")
+                .clientSettings(ClientSettings.builder().requireProofKey(false).build())
                 .build();
 
         RegisteredClient iosClient = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId("oid4vci-ios")
                 .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                .clientAuthenticationMethod(new ClientAuthenticationMethod("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"))
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)
                 .redirectUri("oid4vc-app://callback")
                 .scope(OidcScopes.OPENID)
                 .scope("UniversityDegree")
-                .clientSettings(ClientSettings.builder().requireProofKey(true).build())
+                .clientSettings(ClientSettings.builder().requireProofKey(false).build())
                 .build();
 
         return new InMemoryRegisteredClientRepository(webClient, androidClient, iosClient);

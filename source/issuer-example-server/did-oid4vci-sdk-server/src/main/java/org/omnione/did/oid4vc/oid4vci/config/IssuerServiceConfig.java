@@ -16,11 +16,11 @@
 
 package org.omnione.did.oid4vc.oid4vci.config;
 
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.impl.OpenDidVcGenerator;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.impl.SdJwtGenerator;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.impl.SdJwtGeneratorWithCert;
 import org.omnione.did.oid4vc.oid4vci.adapter.Oid4vcIssuer;
 import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
-import org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl.OpenDidVcGenerator;
-import org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl.SdJwtGenerator;
-import org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl.SdJwtGeneratorWithCert;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

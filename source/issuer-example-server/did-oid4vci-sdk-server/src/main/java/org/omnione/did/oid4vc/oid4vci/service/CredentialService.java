@@ -20,6 +20,7 @@ import org.omnione.did.oid4vc.oid4vci.dto.credential.*;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
+import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
 import org.omnione.did.oid4vc.oid4vci.dto.credentialoffer.*;
 import org.omnione.did.oid4vc.oid4vci.api.dto.PreAuthorizeResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.metadata.IssuerMetadataResponse;
@@ -58,7 +59,6 @@ import java.security.interfaces.RSAPublicKey;
 import java.text.ParseException;
 import java.util.*;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.omnione.did.oid4vc.oid4vci.vc.format.generator.util.KeyUtil;
 import org.omnione.did.crypto.util.MultiBaseUtils;
 import org.omnione.did.crypto.enums.MultiBaseType;
 import org.omnione.did.crypto.exception.CryptoException;
@@ -70,6 +70,7 @@ public class CredentialService {
     private static final Logger logger = LoggerFactory.getLogger(CredentialService.class);
 
     private final IssuerProperties issuerProperties;
+    private final IssuerSdkProperties issuerSdkProperties;
     private final List<ProtocolIssuer> protocolIssuers;
     private final UserDataProvider userDataProvider;
     private final KeyDataProvider keyDataProvider;
@@ -81,6 +82,7 @@ public class CredentialService {
     private final CNonceStore cNonceStore;
 
     public CredentialService(IssuerProperties issuerProperties,
+                             IssuerSdkProperties issuerSdkProperties,
                              List<ProtocolIssuer> protocolIssuers,
                              UserDataProvider userDataProvider,
                              KeyDataProvider keyDataProvider,
@@ -91,6 +93,7 @@ public class CredentialService {
                              SessionStore sessionStore,
                              CNonceStore cNonceStore) {
         this.issuerProperties = issuerProperties;
+        this.issuerSdkProperties = issuerSdkProperties;
         this.protocolIssuers = protocolIssuers;
         this.userDataProvider = userDataProvider;
         this.keyDataProvider = keyDataProvider;
@@ -139,7 +142,9 @@ public class CredentialService {
     public CredentialOfferResponse createCredentialOffer(CredentialOfferRequest request,
                                                          PreAuthorizeResponse preAuthorizeResponse, String grantType) throws OID4VCIException {
         GrantsDto grantsDto = new GrantsDto();
-        if (grantType.equals(Constants.AUTHORIZATION_CODE_TYPE)) {
+
+        // Add Authorization Code Flow if requested
+        if (Constants.AUTHORIZATION_CODE_TYPE.equals(grantType) || "authorization_code".equals(grantType)) {
             String issuerState = generateIssuerState();
             sessionStore.saveIssuerState(issuerState, request.getUserId());
 
@@ -149,21 +154,23 @@ public class CredentialService {
             grantsDto.setAuthorizationCode(authCodeGrant);
         }
 
-        if (grantType.equals(Constants.PRE_AUTHORIZED_CODE_TYPE)) {
-            String preAuthorizedCode = "";
-            String userPin = "";
-            if (preAuthorizeResponse != null) {
-                preAuthorizedCode = preAuthorizeResponse.getPreAuthorizedCode();
-                userPin = preAuthorizeResponse.getUserPin();
-            }
+        // Add Pre-Authorized Code Flow if requested AND preAuthorizeResponse is provided
+        if (("pre-authorized_code".equals(grantType) || Constants.PRE_AUTHORIZED_CODE_TYPE.equals(grantType)) 
+                && preAuthorizeResponse != null) {
+            String preAuthorizedCode = preAuthorizeResponse.getPreAuthorizedCode();
+            String userPin = preAuthorizeResponse.getUserPin();
+            String issuerState = generateIssuerState();
+
+            sessionStore.saveIssuerState(issuerState, request.getUserId());
             sessionStore.savePreAuthorizedCode(preAuthorizedCode, request.getUserId());
 
             PreAuthorizedCodeGrantDto preAuthGrant = new PreAuthorizedCodeGrantDto();
             preAuthGrant.setPreAuthorizedCode(preAuthorizedCode);
+            preAuthGrant.setIssuerState(issuerState);
 
             if (userPin != null && !userPin.isEmpty()) {
                 TxCodeDto txCodeDto = new TxCodeDto();
-                txCodeDto.setInputMode("direct");
+                txCodeDto.setInputMode("numeric");
                 txCodeDto.setLength(userPin.length());
                 txCodeDto.setDescription("Please enter the PIN.");
                 preAuthGrant.setTxCode(txCodeDto);
@@ -287,6 +294,13 @@ public class CredentialService {
                 if (hasJwt) {
                     for (String jwtStr : proofs.getJwt()) {
                         SignedJWT signedJWT = SignedJWT.parse(jwtStr);
+                        
+                        // Extract Wallet Public Key (JWK) from Header
+                        if (signedJWT.getHeader().getJWK() != null) {
+                            Map<String, Object> jwk = signedJWT.getHeader().getJWK().toJSONObject();
+                            logger.info("Extracted JWK from proof header: {}", jwk);
+                            // keyInfo는 나중에 ProtocolIssuer에서 사용됨
+                        }
 
                         String nonceFromProof = signedJWT.getJWTClaimsSet().getStringClaim("nonce");
                         if (nonceFromProof != null && !nonceFromProof.isEmpty()) {
@@ -351,12 +365,27 @@ public class CredentialService {
                 credentialType = credentialIdentifier;
 
             } else if (credentialConfigurationId != null && !credentialConfigurationId.isBlank()) {
-                final String requestedFormat = credentialIdentifier;
-                // logic to find credential type from metadata if needed
-                credentialType = credentialConfigurationId; // fallback or mapping
+                Set<String> identifiers = issuerSdkProperties.getIdentifiersByConfigId(credentialConfigurationId);
+                if (identifiers != null && !identifiers.isEmpty()) {
+                    credentialType = identifiers.iterator().next(); // Use the first identifier
+                } else {
+                    credentialType = credentialConfigurationId; // Fallback
+                }
             }
 
             logger.info("  Determined credentialType for issuer lookup: [{}]", credentialType);
+
+            Map<String, Object> proofJwk = null;
+            if (request.getProofs() != null && request.getProofs().getJwt() != null && !request.getProofs().getJwt().isEmpty()) {
+                try {
+                    SignedJWT signedJWT = SignedJWT.parse(request.getProofs().getJwt().get(0));
+                    if (signedJWT.getHeader().getJWK() != null) {
+                        proofJwk = signedJWT.getHeader().getJWK().toJSONObject();
+                    }
+                } catch (ParseException e) {
+                    logger.warn("Failed to parse JWT proof for JWK extraction", e);
+                }
+            }
 
             Object rawCredential = null;
 
@@ -371,6 +400,12 @@ public class CredentialService {
                     logger.info("Found ProtocolIssuer for type: {}", credentialType);
                     Map<String, Object> claims = userDataProvider.getUserClaims(userId, credentialType);
                     Map<String, Object> keyInfo = keyDataProvider.getKeyInfo(userId, credentialType);
+                    
+                    // Add Wallet's public key from proof to keyInfo
+                    if (proofJwk != null) {
+                        keyInfo.put("proof_jwk", proofJwk);
+                    }
+                    
                     rawCredential = protocolIssuer.get().issueCredential(claims, keyInfo);
                 }
             }

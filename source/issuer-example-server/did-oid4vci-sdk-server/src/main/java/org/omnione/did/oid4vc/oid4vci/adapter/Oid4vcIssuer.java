@@ -16,9 +16,11 @@
 
 package org.omnione.did.oid4vc.oid4vci.adapter;
 
+import org.omnione.did.oid4vc.formatter.exception.FormatterException;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
+import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 import org.omnione.did.oid4vc.oid4vci.spi.ProtocolIssuer;
-import org.omnione.did.oid4vc.oid4vci.vc.format.generator.VcGenerator;
 
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +49,10 @@ public class Oid4vcIssuer implements ProtocolIssuer {
     public Object issueCredential(Map<String, Object> claims, Map<String, Object> keyInfo) throws OID4VCIException {
         // This generic adapter assumes that the generator returns the correct object
         // expected by the OID4VCI response 'credential' field (usually a String).
-        return generator.generate(claims, keyInfo);
+        try {
+            return generator.generate(claims, keyInfo);
+        } catch (FormatterException e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED, e.getMessage(), e);
+        }
     }
 }

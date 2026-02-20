@@ -19,7 +19,6 @@ package org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.AuthorizationDetailsService;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.dto.PreAuthorizedCode;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.service.PreAuthorizationService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -91,8 +90,12 @@ public class PreAuthorizedCodeGrantAuthenticationProvider implements Authenticat
             authorizationBuilder.attribute("authorization_details", approvedAuthDetailsList);
             authorizedScopes = Collections.emptySet();
         } else {
-            authorizedScopes = new HashSet<>(preAuthorizedCode.getScopes());
-            authorizedScopes.retainAll(registeredClient.getScopes());
+            if (preAuthorizedCode.getScopes() == null || preAuthorizedCode.getScopes().isEmpty()) {
+                authorizedScopes = new HashSet<>(registeredClient.getScopes());
+            } else {
+                authorizedScopes = new HashSet<>(preAuthorizedCode.getScopes());
+                authorizedScopes.retainAll(registeredClient.getScopes());
+            }
         }
 
         authorizationBuilder.authorizedScopes(authorizedScopes);

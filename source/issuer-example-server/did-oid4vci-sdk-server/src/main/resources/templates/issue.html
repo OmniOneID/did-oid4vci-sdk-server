@@ -219,6 +219,24 @@
                 </label>
             </div>
 
+            <div class="flow-selection">
+                <label for="offerByReference">
+                    <input type="radio" id="offerByReference" name="offerType" value="reference" checked>
+                    By Reference
+                </label>
+                <label for="offerByValue">
+                    <input type="radio" id="offerByValue" name="offerType" value="value">
+                    By Value
+                </label>
+            </div>
+
+            <div style="text-align: left; margin-bottom: 20px;">
+                <label for="customScheme" style="display: block; font-size: 14px; color: #606770; margin-bottom: 5px;">Custom Scheme</label>
+                <input type="text" id="customScheme" name="customScheme" value="openid-credential-offer:" 
+                       placeholder="e.g., openid-credential-offer:" 
+                       style="width: 100%; padding: 10px; border: 1px solid #dddfe2; border-radius: 6px; box-sizing: border-box;">
+            </div>
+
             <input type="text" id="userId" name="userId" placeholder="User ID" required>
             <button type="submit">Generate QR Code</button>
         </form>
@@ -251,6 +269,8 @@
             event.preventDefault();
             const userId = document.getElementById('userId').value;
             const selectedGrantType = document.querySelector('input[name="grantType"]:checked').value;
+            const selectedOfferType = document.querySelector('input[name="offerType"]:checked').value;
+            const customScheme = document.getElementById('customScheme').value;
 
             if (!userId.trim()) {
                 alert('User ID cannot be empty.');
@@ -279,7 +299,9 @@
 
                 body: JSON.stringify({
                     userId: userId,
-                    grantType: selectedGrantType
+                    grantType: selectedGrantType,
+                    offerType: selectedOfferType,
+                    scheme: customScheme
                 })
             })
                 .then((response) => {

@@ -25,6 +25,10 @@ import lombok.Setter;
 @Getter
 public class PreAuthorizedCodeGrantDto {
 
+    @JsonProperty("issuer_state")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String issuerState;
+
     @JsonProperty("pre-authorized_code")
     private String preAuthorizedCode;
 
