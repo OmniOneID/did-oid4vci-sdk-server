@@ -36,7 +36,7 @@ Libraries used in this project are open-source dependencies managed via the [bui
 
 Refer to the following documents for more detailed information:
 
-- [Authorization Server API Reference](../../../docs/api/authorization-server/authorization_server_API.md)
+- [Authorization Server API Reference](../../../docs/api/OID4VCI_SDK-SERVER_API.md)
   Guide for the reference implementation of the Authorization Server's API.
 
 

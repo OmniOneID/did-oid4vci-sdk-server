@@ -38,7 +38,9 @@ These core libraries are used by the SDKs and the application:
 - `did-crypto-sdk-server-2.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 - `did-datamodel-sdk-server-2.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 - `did-sdk-common-2.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
-- `sd-jwt-sdk-vc-1.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
+- `did-oid4vc-formatter-sdk-server-3.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
+- `did-sd-jwt-vc-sdk-server-3.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
+- `opendid-vc-sdk-1.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 
 ### 2. Third-Party Libraries
 Key dependencies managed via Gradle:

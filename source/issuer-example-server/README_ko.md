@@ -38,7 +38,9 @@ SDK 및 애플리케이션에서 사용하는 핵심 라이브러리입니다:
 - `did-crypto-sdk-server-2.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 - `did-datamodel-sdk-server-2.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 - `did-sdk-common-2.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
-- `sd-jwt-sdk-vc-1.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
+- `did-oid4vc-formatter-sdk-server-3.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
+- `did-sd-jwt-vc-sdk-server-3.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
+- `opendid-vc-sdk-1.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 
 ### 2. 외부 라이브러리
 Gradle을 통해 관리되는 주요 종속성입니다:
