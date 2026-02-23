@@ -124,7 +124,7 @@ public class CredentialService {
 
     public TestCredentialOfferResponse createTestCredentialOffer(String userId) throws OID4VCIException {
         logger.info("createCredentialOfferForTest request");
-        PreAuthorizeResponse preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode();
+        PreAuthorizeResponse preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode(userId);
         CredentialOfferRequest request = new CredentialOfferRequest();
         request.setUserId(userId);
         CredentialOfferResponse response = createCredentialOffer(request, preAuthorizeResponse,

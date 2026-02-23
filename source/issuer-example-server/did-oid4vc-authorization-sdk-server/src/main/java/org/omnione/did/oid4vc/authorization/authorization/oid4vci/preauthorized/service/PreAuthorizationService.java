@@ -37,11 +37,11 @@ public class PreAuthorizationService {
         this.repository = repository;
     }
 
-    public PreAuthorizedCode create(Set<String> scopes, String cNonce) {
+    public PreAuthorizedCode create(String userId, Set<String> scopes, String cNonce) {
         String code = UUID.randomUUID().toString();
         String userPin = generateUserPin();
         Instant expiresAt = Instant.now().plusSeconds(PRE_AUTHORIZED_CODE_EXPIRY_SECONDS);
-        PreAuthorizedCode preAuthorizedCode = new PreAuthorizedCode(code, expiresAt, scopes, userPin, cNonce);
+        PreAuthorizedCode preAuthorizedCode = new PreAuthorizedCode(code, userId, expiresAt, scopes, userPin, cNonce);
         repository.save(preAuthorizedCode);
         return preAuthorizedCode;
     }

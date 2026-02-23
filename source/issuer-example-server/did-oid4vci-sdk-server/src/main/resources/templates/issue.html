@@ -241,9 +241,11 @@
             <button type="submit">Generate QR Code</button>
         </form>
 
-        <div style="margin-top: 15px;">
+        <div style="margin-top: 15px; display: flex; gap: 10px;">
             <button type="button" onclick="window.location.href='/metadata-page'"
-                style="background-color: #6c757d; width: 100%;">Manage Metadata</button>
+                style="background-color: #6c757d; flex: 1;">Manage Metadata</button>
+            <button type="button" onclick="window.location.href='/claims-page'"
+                style="background-color: #6c757d; flex: 1;">Manage User Claims</button>
         </div>
 
         <div id="resultContainer" class="result-container">

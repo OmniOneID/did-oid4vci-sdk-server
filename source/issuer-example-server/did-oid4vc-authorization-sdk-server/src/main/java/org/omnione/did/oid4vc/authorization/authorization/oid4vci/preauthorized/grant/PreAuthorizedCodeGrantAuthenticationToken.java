@@ -28,11 +28,21 @@ public class PreAuthorizedCodeGrantAuthenticationToken extends OAuth2Authorizati
 
     private final String preAuthorizedCode;
     private final String txCode;
+    private String userId;
 
     public PreAuthorizedCodeGrantAuthenticationToken(Authentication clientPrincipal, String preAuthorizedCode, @Nullable String txCode, @Nullable Map<String, Object> additionalParameters) {
         super(PRE_AUTHORIZED_CODE, clientPrincipal, additionalParameters);
         this.preAuthorizedCode = preAuthorizedCode;
         this.txCode = txCode;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
+    }
+
+    @Override
+    public String getName() {
+        return this.userId != null ? this.userId : super.getName();
     }
 
     public String getPreAuthorizedCode() {

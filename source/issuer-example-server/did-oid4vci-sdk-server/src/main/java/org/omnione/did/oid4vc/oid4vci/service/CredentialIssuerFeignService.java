@@ -33,12 +33,12 @@ public class CredentialIssuerFeignService {
 
     private final AuthorizationFeign authorizationFeign;
 
-    public PreAuthorizeResponse getPreAuthorizedCode() {
+    public PreAuthorizeResponse getPreAuthorizedCode(String userId) {
         // refresh token / client setting..
         List<String> degreeList = Collections.singletonList("UniversityDegree");
 
         try {
-            PreAuthorizeResponse response = authorizationFeign.sendPreAuthorize(degreeList);
+            PreAuthorizeResponse response = authorizationFeign.sendPreAuthorize(degreeList, userId);
 
             log.info("Successfully received response from authorization server.");
             log.info("code: {}, userPin: {}", response.getPreAuthorizedCode(), response.getUserPin());

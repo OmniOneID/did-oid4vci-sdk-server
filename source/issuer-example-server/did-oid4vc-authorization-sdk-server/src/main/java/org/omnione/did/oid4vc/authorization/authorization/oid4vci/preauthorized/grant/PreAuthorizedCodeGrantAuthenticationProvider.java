@@ -77,12 +77,15 @@ public class PreAuthorizedCodeGrantAuthenticationProvider implements Authenticat
 
         preAuthorizationService.consume(code);
 
+        String principalName = preAuthorizedCode.getUserId() != null ? preAuthorizedCode.getUserId() : clientPrincipal.getName();
+        preAuthorizedCodeGrantAuthentication.setUserId(preAuthorizedCode.getUserId());
+
         Map<String, Object> additionalParameters = preAuthorizedCodeGrantAuthentication.getAdditionalParameters();
         Object authDetails = additionalParameters.get("authorization_details");
 
         Set<String> authorizedScopes;
         OAuth2Authorization.Builder authorizationBuilder = OAuth2Authorization.withRegisteredClient(registeredClient)
-                .principalName(clientPrincipal.getName())
+                .principalName(principalName)
                 .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
 
         if (authDetails != null) {
@@ -102,7 +105,7 @@ public class PreAuthorizedCodeGrantAuthenticationProvider implements Authenticat
 
         OAuth2TokenContext tokenContext = DefaultOAuth2TokenContext.builder()
                 .registeredClient(registeredClient)
-                .principal(clientPrincipal)
+                .principal(preAuthorizedCodeGrantAuthentication)
                 .authorizationServerContext(AuthorizationServerContextHolder.getContext())
                 .tokenType(OAuth2TokenType.ACCESS_TOKEN)
                 .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)

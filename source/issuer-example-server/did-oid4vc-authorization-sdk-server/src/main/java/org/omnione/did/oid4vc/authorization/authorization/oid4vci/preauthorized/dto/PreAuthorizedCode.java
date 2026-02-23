@@ -22,14 +22,16 @@ import java.util.Set;
 public class PreAuthorizedCode {
 
     private final String value;
+    private final String userId;
     private final Instant expiresAt;
     private final Set<String> scopes;
     private final String userPin;
     private final String cNonce;
     private boolean consumed;
 
-    public PreAuthorizedCode(String value, Instant expiresAt, Set<String> scopes, String userPin, String cNonce) {
+    public PreAuthorizedCode(String value, String userId, Instant expiresAt, Set<String> scopes, String userPin, String cNonce) {
         this.value = value;
+        this.userId = userId;
         this.expiresAt = expiresAt;
         this.scopes = scopes;
         this.userPin = userPin;
@@ -39,6 +41,10 @@ public class PreAuthorizedCode {
 
     public String getValue() {
         return value;
+    }
+
+    public String getUserId() {
+        return userId;
     }
 
     public Instant getExpiresAt() {

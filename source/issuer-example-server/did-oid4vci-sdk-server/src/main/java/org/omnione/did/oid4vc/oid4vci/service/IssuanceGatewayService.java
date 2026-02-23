@@ -80,7 +80,7 @@ public class IssuanceGatewayService {
         if ("pre-authorized_code".equals(grantType)) {
             // --- Pre-Authorized Code Flow ---
             try {
-                preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode();
+                preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode(userId);
                 if (preAuthorizeResponse == null) {
                     log.error(
                             "Failed to get pre-authorized code. The response from the Authorization Server was null.");

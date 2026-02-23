@@ -365,15 +365,18 @@ public class Oid4vcAuthServerAutoConfiguration {
     @ConditionalOnMissingBean
     public OAuth2TokenCustomizer<JwtEncodingContext> tokenCustomizer() {
         return context -> {
-            Authentication principal = context.getPrincipal();
             JwtClaimsSet.Builder claims = context.getClaims();
 
             if (context.getTokenType().equals(OAuth2TokenType.ACCESS_TOKEN)) {
+                // Set subject from the principal name stored in the Authorization object
+                if (context.getAuthorization() != null) {
+                    claims.subject(context.getAuthorization().getPrincipalName());
+                }
+
                 if (context.getAuthorizationGrantType().equals(AuthorizationGrantType.AUTHORIZATION_CODE) ||
                         context.getAuthorizationGrantType().equals(AuthorizationGrantType.REFRESH_TOKEN)) {
-
-                    claims.subject(principal.getName());
-
+                    
+                    Authentication principal = context.getPrincipal();
                     claims.claim("authorities", principal.getAuthorities().stream()
                             .map(auth -> auth.getAuthority())
                             .collect(Collectors.toList()));

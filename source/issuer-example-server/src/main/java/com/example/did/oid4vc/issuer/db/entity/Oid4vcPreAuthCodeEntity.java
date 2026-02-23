@@ -35,6 +35,9 @@ public class Oid4vcPreAuthCodeEntity extends BaseEntity {
     @Column(name = "code", unique = true, nullable = false, length = 128)
     private String code;
 
+    @Column(name = "user_id", length = 128)
+    private String userId;
+
     @Column(name = "user_pin", length = 256)
     private String userPin;
 
