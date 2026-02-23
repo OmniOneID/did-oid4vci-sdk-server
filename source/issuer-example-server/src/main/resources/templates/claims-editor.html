@@ -160,7 +160,10 @@
             </div>
             <div class="form-group">
                 <label for="credentialType">Credential Type</label>
-                <input type="text" id="credentialType" placeholder="e.g., NationalID">
+                <select id="credentialType" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;">
+                    <option value="">-- Select Credential Type --</option>
+                    <option th:each="type : ${credentialTypes}" th:value="${type}" th:text="${type}"></option>
+                </select>
             </div>
 
             <div class="claims-section">
@@ -188,8 +191,8 @@
         document.addEventListener('DOMContentLoaded', () => {
             loadSavedList();
             // Default first row
-            addRow('given_name', 'John');
-            addRow('family_name', 'Doe');
+            addRow('given_name', 'Raon');
+            addRow('family_name', 'Kim');
         });
 
         function addRow(key = '', value = '') {

@@ -62,7 +62,7 @@ public class IssuerServiceConfig {
 
     @Bean
     public Oid4vcIssuer sdJwtProtocolIssuerWithCert(SdJwtGeneratorWithCert sdJwtGenerator, IssuerSdkProperties properties) {
-        Set<String> credentialIdentifiers = Set.of("NationalIDCert");
+        Set<String> credentialIdentifiers = Set.of("NationalIDCert", "PID");
 //        if (credentialIdentifiers.isEmpty()) {
 //            // Fallback default
 //            credentialIdentifiers = Set.of(

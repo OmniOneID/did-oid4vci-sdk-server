@@ -41,7 +41,8 @@ public class MockUserDataProvider implements UserDataProvider {
 
         // Fallback to hardcoded values
         return switch (credentialType) {
-            case "mDL", "NationalID", "NationalIDCert" -> Map.of(
+            // format : dc+sd-jwt
+            case "NationalID", "NationalIDCert", "PID" -> Map.of(
                     "given_name", "Raon",
                     "family_name", "Kim",
                     "birth_date", "1990-01-01",

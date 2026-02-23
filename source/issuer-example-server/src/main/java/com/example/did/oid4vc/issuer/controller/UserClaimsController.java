@@ -16,21 +16,32 @@
 
 package com.example.did.oid4vc.issuer.controller;
 
+import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
 import org.omnione.did.oid4vc.oid4vci.service.UserClaimsStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.ArrayList;
 
 @Controller
 @RequiredArgsConstructor
 public class UserClaimsController {
 
     private final UserClaimsStore userClaimsStore;
+    private final IssuerSdkProperties issuerSdkProperties;
 
     @GetMapping("/claims-page")
-    public String claimsPage() {
+    public String claimsPage(Model model) {
+        Set<String> identifiers = issuerSdkProperties.getIdentifiersByConfigId("VerifiableIdSD");
+        List<String> sortedIdentifiers = new ArrayList<>(identifiers);
+        Collections.sort(sortedIdentifiers);
+        model.addAttribute("credentialTypes", sortedIdentifiers);
         return "claims-editor";
     }
 
