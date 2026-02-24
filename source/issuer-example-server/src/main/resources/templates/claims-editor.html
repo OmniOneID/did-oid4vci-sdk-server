@@ -203,11 +203,26 @@
             // Format value if it's an object
             let displayValue = typeof value === 'object' ? JSON.stringify(value) : value;
 
-            row.innerHTML = `
-                <input type="text" class="claim-key" placeholder="Key" value="${key}">
-                <input type="text" class="claim-value" placeholder="Value" value="${displayValue}">
-                <button class="btn btn-remove" onclick="removeRow(this)">X</button>
-            `;
+            const keyInput = document.createElement('input');
+            keyInput.type = 'text';
+            keyInput.className = 'claim-key';
+            keyInput.placeholder = 'Key';
+            keyInput.value = key;
+
+            const valueInput = document.createElement('input');
+            valueInput.type = 'text';
+            valueInput.className = 'claim-value';
+            valueInput.placeholder = 'Value';
+            valueInput.value = displayValue;
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'btn btn-remove';
+            removeBtn.textContent = 'X';
+            removeBtn.onclick = () => removeRow(removeBtn);
+
+            row.appendChild(keyInput);
+            row.appendChild(valueInput);
+            row.appendChild(removeBtn);
             container.appendChild(row);
         }
 
@@ -224,7 +239,10 @@
                     
                     const keys = Object.keys(data);
                     if (keys.length === 0) {
-                        container.innerHTML = '<div style="color: #95a5a6; text-align: center; padding: 20px;">No saved claims found in memory.</div>';
+                        const emptyMsg = document.createElement('div');
+                        emptyMsg.style.cssText = 'color: #95a5a6; text-align: center; padding: 20px;';
+                        emptyMsg.textContent = 'No saved claims found in memory.';
+                        container.appendChild(emptyMsg);
                         return;
                     }
 
@@ -236,10 +254,17 @@
                         const item = document.createElement('div');
                         item.className = 'saved-item';
                         item.onclick = () => loadClaims(userId, type);
-                        item.innerHTML = `
-                            <span class="id-type">${userId} / ${type}</span>
-                            <span class="claim-count">${count} claims</span>
-                        `;
+                        
+                        const idTypeSpan = document.createElement('span');
+                        idTypeSpan.className = 'id-type';
+                        idTypeSpan.textContent = `${userId} / ${type}`;
+                        
+                        const countSpan = document.createElement('span');
+                        countSpan.className = 'claim-count';
+                        countSpan.textContent = `${count} claims`;
+                        
+                        item.appendChild(idTypeSpan);
+                        item.appendChild(countSpan);
                         container.appendChild(item);
                     });
                 })
@@ -292,9 +317,9 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId, credentialType, claims })
             })
-            .then(res => res.text())
-            .then(msg => {
-                showToast(msg, 'success');
+            .then(res => res.json())
+            .then(data => {
+                showToast(data.message || 'Saved Successfully', 'success');
                 loadSavedList();
             })
             .catch(err => showToast('Error saving claims', 'error'));

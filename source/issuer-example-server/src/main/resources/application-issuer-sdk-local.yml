@@ -18,6 +18,7 @@ issuer:
       VerifiableIdSD:
         format: dc+sd-jwt
         identifiers:
+          - PID
           - NationalIDCert
           - NationalID
           - mDL

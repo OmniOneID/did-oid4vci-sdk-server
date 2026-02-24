@@ -19,9 +19,11 @@ package com.example.did.oid4vc.issuer.controller;
 import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
 import org.omnione.did.oid4vc.oid4vci.service.UserClaimsStore;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.HtmlUtils;
 
 import java.util.Collections;
 import java.util.List;
@@ -47,21 +49,26 @@ public class UserClaimsController {
 
     @PostMapping("/api/claims/save")
     @ResponseBody
-    public String saveClaims(@RequestBody ClaimsRequest request) {
+    public ResponseEntity<Map<String, String>> saveClaims(@RequestBody ClaimsRequest request) {
         userClaimsStore.saveClaims(request.getUserId(), request.getCredentialType(), request.getClaims());
-        return "Claims saved successfully for user: " + request.getUserId();
+        return ResponseEntity.ok(Map.of("message", "Claims saved successfully"));
     }
 
     @GetMapping("/api/claims/list")
     @ResponseBody
-    public java.util.Map<String, java.util.Map<String, Object>> listAllClaims() {
-        return userClaimsStore.getAllEntries();
+    public ResponseEntity<Map<String, Map<String, Object>>> listAllClaims() {
+        return ResponseEntity.ok()
+                .header("X-Content-Type-Options", "nosniff")
+                .body(userClaimsStore.getAllEntries());
     }
 
     @GetMapping("/api/claims/get")
     @ResponseBody
-    public java.util.Map<String, Object> getClaims(@RequestParam String userId, @RequestParam String credentialType) {
-        return userClaimsStore.getClaims(userId, credentialType);
+    public ResponseEntity<Map<String, Object>> getClaims(@RequestParam String userId, @RequestParam String credentialType) {
+        Map<String, Object> claims = userClaimsStore.getClaims(userId, credentialType);
+        return ResponseEntity.ok()
+                .header("X-Content-Type-Options", "nosniff")
+                .body(claims);
     }
 
     @lombok.Data

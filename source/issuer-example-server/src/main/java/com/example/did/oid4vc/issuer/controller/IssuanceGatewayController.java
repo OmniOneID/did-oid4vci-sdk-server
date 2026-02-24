@@ -59,7 +59,7 @@ public class IssuanceGatewayController {
         } catch (Exception e) {
             log.error("Error generating QR data", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Internal Server Error", "message", e.getMessage()));
+                    .body(Map.of("error", "Internal Server Error", "message", "An unexpected error occurred"));
         }
     }
 
