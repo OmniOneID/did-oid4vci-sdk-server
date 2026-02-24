@@ -44,6 +44,7 @@ public class JpaPreAuthorizedCodeRepository implements PreAuthorizedCodeReposito
     public void save(PreAuthorizedCode preAuthorizedCode) {
         Oid4vcPreAuthCodeEntity entity = new Oid4vcPreAuthCodeEntity();
         entity.setCode(preAuthorizedCode.getValue());
+        entity.setUserId(preAuthorizedCode.getUserId());
         entity.setUserPin(preAuthorizedCode.getUserPin());
         entity.setConsumed(preAuthorizedCode.isConsumed());
         
@@ -80,6 +81,7 @@ public class JpaPreAuthorizedCodeRepository implements PreAuthorizedCodeReposito
 
         return new PreAuthorizedCode(
                 entity.getCode(),
+                entity.getUserId(),
                 entity.getExpiresAt().atZone(ZoneId.systemDefault()).toInstant(),
                 scopes,
                 entity.getUserPin(),

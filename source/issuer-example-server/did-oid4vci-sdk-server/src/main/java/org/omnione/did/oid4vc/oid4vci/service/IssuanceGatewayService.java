@@ -18,11 +18,14 @@ package org.omnione.did.oid4vc.oid4vci.service;
 
 import org.omnione.did.oid4vc.oid4vci.api.dto.PreAuthorizeResponse;
 import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
+import org.omnione.did.oid4vc.oid4vci.dto.credentialoffer.CredentialOfferRequest;
+import org.omnione.did.oid4vc.oid4vci.dto.credentialoffer.CredentialOfferResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.qr.QrImageData;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
 import org.omnione.did.oid4vc.oid4vci.service.store.CredentialOfferStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.zxing.WriterException;
 import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +33,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
@@ -45,29 +50,37 @@ public class IssuanceGatewayService {
     private final IssuerProperties issuerProperties;
     private final IssuerSdkProperties issuerSdkProperties;
     private final String issuerBaseUrl;
+    private final CredentialService credentialService;
+    private final ObjectMapper objectMapper;
 
     public IssuanceGatewayService(CredentialIssuerFeignService credentialIssuerFeignService,
                                   CredentialOfferStore credentialOfferStore,
                                   IssuerProperties issuerProperties,
                                   IssuerSdkProperties issuerSdkProperties,
-                                  @Value("${issuer.base-url}") String issuerBaseUrl) {
+                                  @Value("${issuer.base-url}") String issuerBaseUrl,
+                                  CredentialService credentialService,
+                                  ObjectMapper objectMapper) {
         this.credentialIssuerFeignService = credentialIssuerFeignService;
         this.credentialOfferStore = credentialOfferStore;
         this.issuerProperties = issuerProperties;
         this.issuerSdkProperties = issuerSdkProperties;
         this.issuerBaseUrl = issuerBaseUrl;
+        this.credentialService = credentialService;
+        this.objectMapper = objectMapper;
     }
 
-    public Map<String, Object> generateCredentialOfferUri(String userId, String grantType)
+    public Map<String, Object> generateCredentialOfferUri(String userId, String grantType, String offerType, String scheme)
             throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException {
 
         String requestId = generateOfferId(userId, grantType);
         Map<String, Object> response = new HashMap<>();
+        PreAuthorizeResponse preAuthorizeResponse = null;
 
+        // Fetch pre-authorized code if requested
         if ("pre-authorized_code".equals(grantType)) {
             // --- Pre-Authorized Code Flow ---
             try {
-                PreAuthorizeResponse preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode();
+                preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode(userId);
                 if (preAuthorizeResponse == null) {
                     log.error(
                             "Failed to get pre-authorized code. The response from the Authorization Server was null.");
@@ -80,15 +93,30 @@ public class IssuanceGatewayService {
                 log.error("Failed to get pre-authorized code from Authorization Server", e);
                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_OFFER_GENERATE_FAILED, "Failed to get pre-authorized code from Authorization Server", e);
             }
-
-        } else if ("authorization_code".equals(grantType)) {
-            // --- Authorization Code Flow ---
-        } else {
-            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_GENERAL_INVALID_PARAMETER, "Unsupported grant type: " + grantType);
         }
 
-        String requestUri = issuerBaseUrl + "/credential-offer/" + requestId;
-        String authUrl = "openid-credential-offer://?credential_offer_uri=" + requestUri;
+        if (scheme == null || scheme.isBlank()) {
+            scheme = "openid-credential-offer://";
+        } else if (!scheme.endsWith("//")) {
+            if (scheme.endsWith(":")) {
+                scheme += "//";
+            } else {
+                scheme += "://";
+            }
+        }
+
+        String authUrl;
+        if ("value".equals(offerType)) {
+            CredentialOfferRequest offerRequest = new CredentialOfferRequest();
+            offerRequest.setUserId(userId);
+            // Strictly follow the selected grantType
+            CredentialOfferResponse offerResponse = credentialService.createCredentialOffer(offerRequest, preAuthorizeResponse, grantType);
+            String offerJson = objectMapper.writeValueAsString(offerResponse);
+            authUrl = scheme + "credential_offer?credential_offer=" + URLEncoder.encode(offerJson, StandardCharsets.UTF_8);
+        } else {
+            String requestUri = issuerBaseUrl + "/credential-offer/" + requestId;
+            authUrl = scheme + "?credential_offer_uri=" + requestUri;
+        }
 
         QrImageData qrImageData = makeQrImage(authUrl);
 

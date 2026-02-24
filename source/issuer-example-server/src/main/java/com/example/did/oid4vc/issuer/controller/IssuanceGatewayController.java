@@ -47,9 +47,11 @@ public class IssuanceGatewayController {
     public ResponseEntity<Map<String, Object>> generateQrData(@RequestBody Map<String, String> data) {
         String userId = data.get("userId");
         String grantType = data.get("grantType");
+        String offerType = data.get("offerType");
+        String scheme = data.get("scheme");
 
         try {
-            Map<String, Object> response = issuanceGatewayService.generateCredentialOfferUri(userId, grantType);
+            Map<String, Object> response = issuanceGatewayService.generateCredentialOfferUri(userId, grantType, offerType, scheme);
             return ResponseEntity.ok(response);
         } catch (OID4VCIException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -57,7 +59,7 @@ public class IssuanceGatewayController {
         } catch (Exception e) {
             log.error("Error generating QR data", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Internal Server Error", "message", e.getMessage()));
+                    .body(Map.of("error", "Internal Server Error", "message", "An unexpected error occurred"));
         }
     }
 

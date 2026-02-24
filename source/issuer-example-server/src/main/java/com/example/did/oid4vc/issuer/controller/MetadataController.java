@@ -17,12 +17,14 @@
 package com.example.did.oid4vc.issuer.controller;
 
 import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.HtmlUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -41,6 +43,7 @@ import java.util.stream.Stream;
 public class MetadataController {
 
     private final IssuerProperties issuerProperties;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private Path getMetadataDirectory() {
         String dataDir = issuerProperties.getDataDir();
@@ -90,26 +93,30 @@ public class MetadataController {
 
     @GetMapping("/api/metadata/file")
     @ResponseBody
-    public ResponseEntity<String> getFileContent(@RequestParam String filename) {
+    public ResponseEntity<Object> getFileContent(@RequestParam String filename) {
         if (filename == null || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
             throw new IllegalArgumentException("Invalid filename");
         }
 
         Path file = getMetadataDirectory().resolve(filename);
         if (!Files.exists(file)) {
-            throw new IllegalArgumentException("File not found: " + filename);
+            log.warn("Attempted to access non-existent file: {}", HtmlUtils.htmlEscape(filename));
+            throw new IllegalArgumentException("File not found");
         }
 
         try {
             String content = Files.readString(file, StandardCharsets.UTF_8);
+            
+            // Parse raw JSON string to Object so that Jackson MessageConverter handles it safely
+            Object jsonObject = objectMapper.readValue(content, Object.class);
 
             return ResponseEntity.ok()
-                    .contentType(MediaType.TEXT_PLAIN)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Content-Type-Options", "nosniff")
-                    .body(content);
+                    .body(jsonObject);
         } catch (IOException e) {
-            log.error("Failed to read file: {}", filename, e);
-            throw new RuntimeException("Failed to read file", e);
+            log.error("Failed to read file: {}", HtmlUtils.htmlEscape(filename), e);
+            throw new RuntimeException("Failed to read file");
         }
     }
 
@@ -120,7 +127,7 @@ public class MetadataController {
         String content = payload.get("content");
 
         if (filename == null || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
-            return ResponseEntity.badRequest().body("Invalid filename");
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid filename"));
         }
 
         Path file = getMetadataDirectory().resolve(filename);
@@ -129,8 +136,8 @@ public class MetadataController {
             Files.writeString(file, content, StandardCharsets.UTF_8);
             return ResponseEntity.ok().build();
         } catch (IOException e) {
-            log.error("Failed to write file: {}", filename, e);
-            return ResponseEntity.internalServerError().body("Failed to save file");
+            log.error("Failed to write file: {}", HtmlUtils.htmlEscape(filename), e);
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to save file"));
         }
     }
 }

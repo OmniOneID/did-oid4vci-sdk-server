@@ -2,7 +2,7 @@ issuer:
   server-ip: 192.168.3.130
   server-port: 8082
   base-url: http://${issuer.server-ip}:${issuer.server-port}
-  data-dir: ./data
+  data-dir: .
   metadata-file-path: metadata/issuer_meta_univ.json
   root-ca-file-name: rootCA.crt
   wallet-file-name: forten.wallet
@@ -16,6 +16,7 @@ issuer:
       VerifiableIdSD:
         format: dc+sd-jwt
         identifiers:
+          - PID
           - NationalID
           - NationalIDCert
           - mDL

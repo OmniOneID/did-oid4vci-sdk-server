@@ -14,16 +14,12 @@
  * limitations under the License.
  */
 
-package org.omnione.did.oid4vc.oid4vci.vc.format.generator.impl;
-
-import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
-import org.omnione.did.oid4vc.oid4vci.vc.format.generator.VcGenerator;
+package org.omnione.did.oid4vc.oid4vci.service;
 
 import java.util.Map;
 
-public class OpenDidVcGenerator implements VcGenerator {
-    @Override
-    public String generate(Map<String, Object> claims, Map<String, Object> keyInfo) throws OID4VCIException {
-        return (String) claims.get("vc");
-    }
+public interface UserClaimsStore {
+    void saveClaims(String userId, String credentialType, Map<String, Object> claims);
+    Map<String, Object> getClaims(String userId, String credentialType);
+    Map<String, Map<String, Object>> getAllEntries();
 }

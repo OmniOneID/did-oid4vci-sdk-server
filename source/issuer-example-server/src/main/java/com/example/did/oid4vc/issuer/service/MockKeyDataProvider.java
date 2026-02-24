@@ -72,7 +72,9 @@ public class MockKeyDataProvider implements KeyDataProvider {
 //        keyInfo.put("issuerDid", "did:omn:issuer");
         keyInfo.put("issuerKid", "did:omn:issuer?versionId=1#assert");
         keyInfo.put("issuerkeyAlgorithm", "Secp256r1");
-        keyInfo.put("credentialSchemaUrl", "https://credentials.gov.kr/identity_credential");
+//        keyInfo.put("credentialSchemaUrl", "https://credentials.gov.kr/identity_credential");
+        keyInfo.put("credentialSchemaUrl", "urn:eudi:pid:1");
+
         return keyInfo;
     }
 }

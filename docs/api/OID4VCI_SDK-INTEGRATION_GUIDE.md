@@ -343,14 +343,24 @@ public class JpaCredentialOfferStore implements CredentialOfferStore {
 Implement Providers that provide user information and encryption keys required for issuance.
 
 ### 6.1 UserDataProvider
-Returns claim information to be included in the VC based on the user ID (Subject).
+Returns claim information to be included in the VC based on the user ID (Subject). You can configure it to prioritize dynamic data by integrating with `UserClaimsStore`.
+
 ```java
 @Service
+@RequiredArgsConstructor
 public class MockUserDataProvider implements UserDataProvider {
+    private final UserClaimsStore userClaimsStore;
+
     @Override
     public Map<String, Object> getUserClaims(String userId, String credentialType) {
-        // DB lookup or external API call
-        return Map.of("name", "Hong Gil Dong", "birthdate", "2000-01-01");
+        // 1. Check dynamic claim store (Higher priority)
+        Map<String, Object> dynamicClaims = userClaimsStore.getClaims(userId, credentialType);
+        if (dynamicClaims != null && !dynamicClaims.isEmpty()) {
+            return dynamicClaims;
+        }
+
+        // 2. Return default values (Fallback)
+        return Map.of("given_name", "Gildong", "family_name", "Hong");
     }
 }
 ```

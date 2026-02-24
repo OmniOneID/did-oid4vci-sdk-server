@@ -29,6 +29,34 @@
             border-radius: 12px;
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
             text-align: center;
+            transition: max-width 0.3s ease;
+        }
+
+        /* PC Layout: Side by Side */
+        @media (min-width: 900px) {
+            .container {
+                max-width: 1000px;
+            }
+            .main-content {
+                display: flex;
+                gap: 40px;
+                align-items: flex-start;
+                text-align: left;
+            }
+            .form-section {
+                flex: 1;
+                min-width: 400px;
+            }
+            .result-section {
+                flex: 1;
+                margin-top: 0 !important;
+                padding-left: 40px;
+                border-left: 1px solid #eee;
+                min-height: 400px;
+            }
+            .result-container {
+                margin-top: 0;
+            }
         }
 
         h1 {
@@ -207,40 +235,66 @@
         <h1>Credential Offer</h1>
         <p>Please enter your User ID and select a flow to generate a QR code.</p>
 
-        <form id="credentialOfferForm">
-            <div class="flow-selection">
-                <label for="preAuthFlow">
-                    <input type="radio" id="preAuthFlow" name="grantType" value="pre-authorized_code" checked>
-                    Pre-Authorized Code Flow
-                </label>
-                <label for="authCodeFlow">
-                    <input type="radio" id="authCodeFlow" name="grantType" value="authorization_code">
-                    Authorization Code Flow
-                </label>
-            </div>
+        <div class="main-content">
+            <div class="form-section">
+                <form id="credentialOfferForm">
+                    <div class="flow-selection">
+                        <label for="preAuthFlow">
+                            <input type="radio" id="preAuthFlow" name="grantType" value="pre-authorized_code" checked>
+                            Pre-Authorized Code Flow
+                        </label>
+                        <label for="authCodeFlow">
+                            <input type="radio" id="authCodeFlow" name="grantType" value="authorization_code">
+                            Authorization Code Flow
+                        </label>
+                    </div>
 
-            <input type="text" id="userId" name="userId" placeholder="User ID" required>
-            <button type="submit">Generate QR Code</button>
-        </form>
+                    <div class="flow-selection">
+                        <label for="offerByReference">
+                            <input type="radio" id="offerByReference" name="offerType" value="reference" checked>
+                            By Reference
+                        </label>
+                        <label for="offerByValue">
+                            <input type="radio" id="offerByValue" name="offerType" value="value">
+                            By Value
+                        </label>
+                    </div>
 
-        <div style="margin-top: 15px;">
-            <button type="button" onclick="window.location.href='/metadata-page'"
-                style="background-color: #6c757d; width: 100%;">Manage Metadata</button>
-        </div>
+                    <div style="text-align: left; margin-bottom: 20px;">
+                        <label for="customScheme" style="display: block; font-size: 14px; color: #606770; margin-bottom: 5px;">Custom Scheme</label>
+                        <input type="text" id="customScheme" name="customScheme" value="openid-credential-offer:" 
+                               placeholder="e.g., openid-credential-offer:" 
+                               style="width: 100%; padding: 10px; border: 1px solid #dddfe2; border-radius: 6px; box-sizing: border-box;">
+                    </div>
 
-        <div id="resultContainer" class="result-container">
-            <div class="qr-code-wrapper">
-                <img id="qrCodeImage" src="" alt="Credential Offer QR Code">
-            </div>
-            <div class="info-wrapper">
-                <div id="txCodeGroup" class="info-group">
-                    <label for="txCodeDisplay">Tx Code</label>
-                    <input type="text" id="txCodeDisplay" readonly>
+                    <input type="text" id="userId" name="userId" placeholder="User ID" required>
+                    <button type="submit" style="width: 100%; margin-top: 10px;">Generate QR Code</button>
+                </form>
+
+                <div style="margin-top: 15px; display: flex; gap: 10px;">
+                    <button type="button" onclick="window.location.href='/metadata-page'"
+                        style="background-color: #6c757d; flex: 1;">Manage Metadata</button>
+                    <button type="button" onclick="window.location.href='/claims-page'"
+                        style="background-color: #6c757d; flex: 1;">Manage User Claims</button>
                 </div>
-                <div class="info-group">
-                    <label for="qrDataDisplay">Full Offer URI (qrData)</label>
-                    <textarea id="qrDataDisplay" readonly></textarea>
-                    <button type="button" id="deepLinkButton" style="display: none;">Access Deep Link</button>
+            </div>
+
+            <div class="result-section">
+                <div id="resultContainer" class="result-container">
+                    <div class="qr-code-wrapper">
+                        <img id="qrCodeImage" src="" alt="Credential Offer QR Code">
+                    </div>
+                    <div class="info-wrapper">
+                        <div id="txCodeGroup" class="info-group">
+                            <label for="txCodeDisplay">Tx Code</label>
+                            <input type="text" id="txCodeDisplay" readonly>
+                        </div>
+                        <div class="info-group">
+                            <label for="qrDataDisplay">Full Offer URI (qrData)</label>
+                            <textarea id="qrDataDisplay" readonly></textarea>
+                            <button type="button" id="deepLinkButton" style="display: none;">Access Deep Link</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -251,6 +305,8 @@
             event.preventDefault();
             const userId = document.getElementById('userId').value;
             const selectedGrantType = document.querySelector('input[name="grantType"]:checked').value;
+            const selectedOfferType = document.querySelector('input[name="offerType"]:checked').value;
+            const customScheme = document.getElementById('customScheme').value;
 
             if (!userId.trim()) {
                 alert('User ID cannot be empty.');
@@ -279,7 +335,9 @@
 
                 body: JSON.stringify({
                     userId: userId,
-                    grantType: selectedGrantType
+                    grantType: selectedGrantType,
+                    offerType: selectedOfferType,
+                    scheme: customScheme
                 })
             })
                 .then((response) => {

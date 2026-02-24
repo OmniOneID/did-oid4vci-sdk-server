@@ -344,14 +344,24 @@ public class JpaCredentialOfferStore implements CredentialOfferStore {
 발급에 필요한 사용자 정보와 암호화 키를 제공하는 Provider를 구현합니다.
 
 ### 6.1 UserDataProvider
-사용자 ID(Subject)를 기반으로 VC에 들어갈 클레임 정보를 반환합니다.
+사용자 ID(Subject)를 기반으로 VC에 들어갈 클레임 정보를 반환합니다. `UserClaimsStore`를 연동하여 동적 데이터를 우선 반환하도록 구성할 수 있습니다.
+
 ```java
 @Service
+@RequiredArgsConstructor
 public class MockUserDataProvider implements UserDataProvider {
+    private final UserClaimsStore userClaimsStore;
+
     @Override
     public Map<String, Object> getUserClaims(String userId, String credentialType) {
-        // DB 조회 또는 외부 API 호출
-        return Map.of("name", "Hong Gil Dong", "birthdate", "2000-01-01");
+        // 1. 동적 Claim 저장소 확인 (우선순위 높음)
+        Map<String, Object> dynamicClaims = userClaimsStore.getClaims(userId, credentialType);
+        if (dynamicClaims != null && !dynamicClaims.isEmpty()) {
+            return dynamicClaims;
+        }
+
+        // 2. 기본값 반환 (Fallback)
+        return Map.of("given_name", "Gildong", "family_name", "Hong");
     }
 }
 ```

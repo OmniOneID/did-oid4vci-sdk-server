@@ -19,7 +19,6 @@ package org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.AuthorizationDetailsService;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.dto.PreAuthorizedCode;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.service.PreAuthorizationService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -78,12 +77,15 @@ public class PreAuthorizedCodeGrantAuthenticationProvider implements Authenticat
 
         preAuthorizationService.consume(code);
 
+        String principalName = preAuthorizedCode.getUserId() != null ? preAuthorizedCode.getUserId() : clientPrincipal.getName();
+        preAuthorizedCodeGrantAuthentication.setUserId(preAuthorizedCode.getUserId());
+
         Map<String, Object> additionalParameters = preAuthorizedCodeGrantAuthentication.getAdditionalParameters();
         Object authDetails = additionalParameters.get("authorization_details");
 
         Set<String> authorizedScopes;
         OAuth2Authorization.Builder authorizationBuilder = OAuth2Authorization.withRegisteredClient(registeredClient)
-                .principalName(clientPrincipal.getName())
+                .principalName(principalName)
                 .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
 
         if (authDetails != null) {
@@ -91,15 +93,19 @@ public class PreAuthorizedCodeGrantAuthenticationProvider implements Authenticat
             authorizationBuilder.attribute("authorization_details", approvedAuthDetailsList);
             authorizedScopes = Collections.emptySet();
         } else {
-            authorizedScopes = new HashSet<>(preAuthorizedCode.getScopes());
-            authorizedScopes.retainAll(registeredClient.getScopes());
+            if (preAuthorizedCode.getScopes() == null || preAuthorizedCode.getScopes().isEmpty()) {
+                authorizedScopes = new HashSet<>(registeredClient.getScopes());
+            } else {
+                authorizedScopes = new HashSet<>(preAuthorizedCode.getScopes());
+                authorizedScopes.retainAll(registeredClient.getScopes());
+            }
         }
 
         authorizationBuilder.authorizedScopes(authorizedScopes);
 
         OAuth2TokenContext tokenContext = DefaultOAuth2TokenContext.builder()
                 .registeredClient(registeredClient)
-                .principal(clientPrincipal)
+                .principal(preAuthorizedCodeGrantAuthentication)
                 .authorizationServerContext(AuthorizationServerContextHolder.getContext())
                 .tokenType(OAuth2TokenType.ACCESS_TOKEN)
                 .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)

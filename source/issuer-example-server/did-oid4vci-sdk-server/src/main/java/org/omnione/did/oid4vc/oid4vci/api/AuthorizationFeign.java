@@ -21,12 +21,14 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import org.springframework.web.bind.annotation.RequestParam;
+
 import java.util.List;
 
 @FeignClient(name = "credential-issuer", url = "${clients.auth-server.url}")
 public interface AuthorizationFeign {
 
     @PostMapping("/pre-authorize")
-    PreAuthorizeResponse sendPreAuthorize(@RequestBody List<String> request);
+    PreAuthorizeResponse sendPreAuthorize(@RequestBody List<String> request, @RequestParam("userId") String userId);
 
 }

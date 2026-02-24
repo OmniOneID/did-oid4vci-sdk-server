@@ -16,19 +16,33 @@
 
 package com.example.did.oid4vc.issuer.service;
 
+import lombok.RequiredArgsConstructor;
+import org.omnione.did.oid4vc.oid4vci.service.UserClaimsStore;
 import org.omnione.did.oid4vc.oid4vci.service.UserDataProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class MockUserDataProvider implements UserDataProvider {
+
+    private final UserClaimsStore userClaimsStore;
 
     @Override
     public Map<String, Object> getUserClaims(String userId, String credentialType) {
-        // In a real application, fetch from DB using userId
+        // Try to get dynamic claims first
+        System.out.println("getUserClaims - userId : " + userId + " / credentialType : " + credentialType);
+        Map<String, Object> dynamicClaims = userClaimsStore.getClaims(userId, credentialType);
+        if (dynamicClaims != null && !dynamicClaims.isEmpty()) {
+            System.out.println("dynamicClaims load");
+            return dynamicClaims;
+        }
+
+        // Fallback to hardcoded values
         return switch (credentialType) {
-            case "mDL", "NationalID", "NationalIDCert" -> Map.of(
+            // format : dc+sd-jwt
+            case "NationalID", "NationalIDCert", "PID" -> Map.of(
                     "given_name", "Raon",
                     "family_name", "Kim",
                     "birth_date", "1990-01-01",

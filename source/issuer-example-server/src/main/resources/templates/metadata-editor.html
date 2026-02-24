@@ -560,11 +560,16 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ filename: currentFile, content: content })
             })
-                .then(response => {
+                .then(async response => {
                     if (response.ok) {
                         showToast('File saved successfully!', 'success');
                     } else {
-                        showToast('Failed to save file.', 'error');
+                        try {
+                            const errorData = await response.json();
+                            showToast(errorData.error || 'Failed to save file.', 'error');
+                        } catch (e) {
+                            showToast('Failed to save file.', 'error');
+                        }
                     }
                 })
                 .catch(err => {
