@@ -16,78 +16,17 @@
 
 package org.omnione.did.oid4vc.oid4vci.config;
 
-import org.omnione.did.oid4vc.formatter.oid4vci.generator.impl.OpenDidVcGenerator;
-import org.omnione.did.oid4vc.formatter.oid4vci.generator.impl.SdJwtGenerator;
-import org.omnione.did.oid4vc.formatter.oid4vci.generator.impl.SdJwtGeneratorWithCert;
-import org.omnione.did.oid4vc.oid4vci.adapter.Oid4vcIssuer;
-import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.util.Set;
-
+/**
+ * Configuration for Issuer services.
+ * Individual Oid4vcIssuer beans are now automatically registered by IssuerRegistryPostProcessor
+ * based on @VcFormat annotations and application properties.
+ */
 @Configuration
 @EnableConfigurationProperties(IssuerSdkProperties.class)
 public class IssuerServiceConfig {
-
-    @Bean
-    public SdJwtGenerator sdJwtGenerator() {
-        return new SdJwtGenerator();
-    }
-
-    @Bean
-    public SdJwtGeneratorWithCert sdJwtGeneratorWithCert() {
-        return new SdJwtGeneratorWithCert();
-    }
-
-    /**
-     * Registers a ProtocolIssuer for SD-JWT based credentials.
-     * It uses the generic Oid4vcUniversalIssuer adapter, injected with the specific SdJwtGenerator
-     * and the list of format IDs it should handle.
-     */
-    @Bean
-    public Oid4vcIssuer sdJwtProtocolIssuer(SdJwtGenerator sdJwtGenerator, IssuerSdkProperties properties) {
-//        Set<String> credentialIdentifiers = properties.getIdentifiersByFormat("dc+sd-jwt");
-//        if (credentialIdentifiers.isEmpty()) {
-//            // Fallback default
-//            credentialIdentifiers = Set.of(
-//                    "NationalID",
-//                    "mDL"
-//            );
-//        }
-        Set<String> credentialIdentifiers = Set.of("NationalID", "mDL");
-        return new Oid4vcIssuer(sdJwtGenerator, credentialIdentifiers);
-    }
-
-    @Bean
-    public Oid4vcIssuer sdJwtProtocolIssuerWithCert(SdJwtGeneratorWithCert sdJwtGenerator, IssuerSdkProperties properties) {
-        Set<String> credentialIdentifiers = Set.of("NationalIDCert", "PID");
-//        if (credentialIdentifiers.isEmpty()) {
-//            // Fallback default
-//            credentialIdentifiers = Set.of(
-//                    "NationalIDCert"
-//            );
-//        }
-        return new Oid4vcIssuer(sdJwtGenerator, credentialIdentifiers);
-    }
-
-    @Bean
-    public OpenDidVcGenerator openDidVcGenerator() {
-        return new OpenDidVcGenerator();
-    }
-
-    @Bean
-    public Oid4vcIssuer openDidVcProtocolIssuer(OpenDidVcGenerator openDidVcGenerator, IssuerSdkProperties properties) {
-        Set<String> credentialIdentifiers = properties.getIdentifiersByFormat("open-did-vc");
-        if (credentialIdentifiers.isEmpty()) {
-            // Fallback default
-            credentialIdentifiers = Set.of(
-                    "TEC",
-                    "UCR"
-            );
-        }
-        return new Oid4vcIssuer(openDidVcGenerator, credentialIdentifiers);
-    }
-
+    // Manual bean definitions removed.
+    // IssuerRegistryPostProcessor automatically handles registration of ProtocolIssuers.
 }

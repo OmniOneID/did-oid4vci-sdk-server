@@ -16,6 +16,7 @@
 
 package org.omnione.did.oid4vc.oid4vci.spi;
 
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 
 import java.util.Map;
@@ -35,5 +36,5 @@ public interface ProtocolIssuer {
      * @param keyInfo  Key material for signing.
      * @return The issued credential object (usually a String or a wrapping Object).
      */
-    Object issueCredential(Map<String, Object> claims, Map<String, Object> keyInfo) throws OID4VCIException;
+    Object issueCredential(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws OID4VCIException;
 }

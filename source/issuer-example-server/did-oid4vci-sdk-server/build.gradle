@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'org.omnione.did.oid4vc.oid4vci'
-version = '0.0.1-SNAPSHOT'
+version = '3.0.0'
 
 repositories {
     mavenCentral()
