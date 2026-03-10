@@ -69,7 +69,7 @@
 //
 //            return jsonLdObject.toJson(true);
 //
-//        } catch (Exception e) {
+//        } catch (RuntimeException e) {
 //            e.printStackTrace();
 //            throw new RuntimeException("Failed to issue ldp-vc credential", e);
 //        }

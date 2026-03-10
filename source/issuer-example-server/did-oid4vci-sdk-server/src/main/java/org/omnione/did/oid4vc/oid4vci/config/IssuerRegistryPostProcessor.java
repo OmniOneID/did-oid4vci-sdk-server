@@ -95,8 +95,10 @@ public class IssuerRegistryPostProcessor implements BeanDefinitionRegistryPostPr
                 registry.registerBeanDefinition(issuerBeanName, issuerBuilder.getBeanDefinition());
                 log.info("Registered ProtocolIssuer bean: {} for format: {}", issuerBeanName, format);
 
-            } catch (Exception e) {
+            } catch (ClassNotFoundException | LinkageError | BeansException e) {
                 log.error("Failed to register dynamic beans for: " + candidate.getBeanClassName(), e);
+            } catch (RuntimeException e) {
+                log.error("Unexpected runtime error during dynamic bean registration for: " + candidate.getBeanClassName(), e);
             }
         }
     }

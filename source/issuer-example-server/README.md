@@ -17,6 +17,7 @@ issuer-example-server
 │   │   ├── java                     # Java source code (com.example.did.oid4vc.issuer)
 │   │   └── resources                # Configuration files (application.yml, DB scripts)
 ├── build.gradle                     # Project build configuration
+├── build.sh                         # build script
 └── README.md
 ```
 
@@ -30,6 +31,14 @@ issuer-example-server
 | `metadata` | Directory for various Issuer Metadata configurations (local, dev, etc.) |
 | `src/main/resources` | Contains application properties and UI templates |
 
+## Build Instructions
+
+Execute build.sh in this directory to generate the jar files in the release directory.
+
+- build.sh did-oid4vci-sdk-server : Build the OID4VCI SDK
+- build.sh did-oid4vc-authorization-sdk-server : Build the Authorization Server
+- build.sh all : Build all modules
+
 ## Libraries
 
 ### 1. Open DID Libraries
@@ -40,6 +49,7 @@ These core libraries are used by the SDKs and the application:
 - `did-sdk-common-2.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 - `did-oid4vc-formatter-sdk-server-3.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 - `did-sd-jwt-vc-sdk-server-3.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
+- `did-mso-mdoc-sdk-server-3.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 - `opendid-vc-sdk-1.0.0.jar` (in `did-oid4vci-sdk-server/libs/`)
 
 ### 2. Third-Party Libraries

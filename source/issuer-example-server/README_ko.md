@@ -17,6 +17,7 @@ issuer-example-server
 │   │   ├── java                     # Java 소스 코드 (com.example.did.oid4vc.issuer)
 │   │   └── resources                # 설정 파일 (application.yml, DB 스크립트 등)
 ├── build.gradle                     # 프로젝트 빌드 설정
+├── build.sh.                        # 빌드스크립트
 └── README.md
 ```
 
@@ -30,6 +31,14 @@ issuer-example-server
 | `metadata` | 다양한 발급자 메타데이터 설정(local, dev 등) 디렉토리 |
 | `src/main/resources` | 애플리케이션 프로퍼티 및 UI 템플릿 포함 |
 
+
+## 빌드방법
+해당 디렉토리에서 build.sh를 실행하면 jar 파일이 release 경로에 생성됩니다.
+- build.sh did-oid4vci-sdk-server : OID4VCI SDK 빌드
+- build.sh did-oid4vc-authorization-sdk-server : 인가서버 빌드
+- build.sh all : 전체 모듈 빌드
+
+
 ## 라이브러리
 
 ### 1. Open DID 라이브러리
@@ -40,6 +49,7 @@ SDK 및 애플리케이션에서 사용하는 핵심 라이브러리입니다:
 - `did-sdk-common-2.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 - `did-oid4vc-formatter-sdk-server-3.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 - `did-sd-jwt-vc-sdk-server-3.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
+- `did-mso-mdoc-sdk-server-3.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 - `opendid-vc-sdk-1.0.0.jar` (`did-oid4vci-sdk-server/libs/` 폴더)
 
 ### 2. 외부 라이브러리

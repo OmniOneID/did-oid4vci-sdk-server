@@ -69,7 +69,7 @@ public class IssuerTest {
 //            System.out.println("\n=== 4. (검증 테스트) Verifier 입장에서 서명 검증 ===");
 //            verifyJws(signedJwt);
 //
-//        } catch (Exception e) {
+//        } catch (RuntimeException e) {
 //            e.printStackTrace();
 //        }
 //    }

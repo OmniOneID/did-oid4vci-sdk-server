@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.ArrayList;
 import java.util.Base64;
 import org.springframework.core.io.ClassPathResource;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
 
@@ -64,7 +65,7 @@ public class UserClaimsController {
             byte[] bytes = is.readAllBytes();
             String portraitBase64 = Base64.getEncoder().encodeToString(bytes);
             mdocDefaults.put("portrait", portraitBase64);
-        } catch (Exception e) {
+        } catch (IOException e) {
             mdocDefaults.put("portrait", "IMAGE_NOT_FOUND");
         }
 
