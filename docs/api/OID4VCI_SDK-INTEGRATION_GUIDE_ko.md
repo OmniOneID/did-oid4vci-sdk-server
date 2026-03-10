@@ -6,15 +6,26 @@
 
 ## 0. SDK 의존성 추가 (Build Configuration)
 
-프로젝트에 `issuer-sdk` 및 `authorization-sdk`를 포함한 모든 라이브러리를 JAR 파일 형태로 추가하도록 `build.gradle`을 설정합니다.
+### 0.1 개발 환경
+*   **Java**: 21
+*   **Spring Boot**: 3.2.4
+*   **Build Tool**: Gradle
 
-### 0.1 JAR 파일 배치
+### 0.2 JAR 파일 배치
 준비된 SDK 및 관련 라이브러리 JAR 파일들을 프로젝트 루트의 `libs` 디렉토리에 배치합니다.
-*   `libs/issuer-sdk-x.x.x.jar`
-*   `libs/authorization-sdk-x.x.x.jar`
-*   `libs/did-wallet-sdk-x.x.x.jar` (기타 의존 라이브러리 등)
+*   `libs/did-oid4vci-sdk-server-x.x.x.jar`
+*   `libs/did-oid4vc-authorization-sdk-server-x.x.x.jar`
+*   `libs/did-oid4vc-formatter-sdk-server-x.x.x.jar`
+*   `libs/did-sd-jwt-vc-sdk-server-x.x.x.jar`
+*   `libs/did-mso-mdoc-sdk-server-x.x.x.jar`
+*   `libs/did-wallet-sdk-x.x.x.jar` 
+*   `libs/did-crypto-sdk-server-x.x.x.jar`
+*   `libs/did-datamodel-sdk-server-x.x.x.jar`
+*   `libs/did-sdk-common-x.x.x.jar`
+*   `libs/opendid-vc-sdk-x.x.x.jar`
 
-### 0.2 의존성 설정 (`build.gradle`)
+
+### 0.3 의존성 설정 (`build.gradle`)
 `libs` 디렉토리에 있는 모든 JAR 파일들을 의존성에 포함시킵니다.
 
 ```groovy
@@ -24,15 +35,29 @@ dependencies {
 
     // Spring Boot Starters
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
     
-    // DB & Utilities
+    // DB & Migration
     runtimeOnly 'org.postgresql:postgresql'
     implementation 'org.liquibase:liquibase-core'
+
+
+    // 유틸리티
     implementation 'com.google.code.gson:gson'
-    
-    // ... 기타 필요한 의존성
+    implementation 'com.google.zxing:core:3.5.1'
+    implementation 'com.google.zxing:javase:3.5.1'
+
+    // mDoc
+    implementation 'com.upokecenter:cbor:4.5.2'
+    implementation 'com.github.cose-wg:COSE-JAVA:1.1.0'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.76'
+    .
+    .
+
 }
 ```
 
@@ -52,6 +77,7 @@ spring:
       - "classpath:application-issuer-sdk.yml"       # Issuer SDK 설정
       - "classpath:application-authorization-server.yml" # Authorization Server SDK 설정
       - "classpath:application-database.yml"         # DB 설정
+      - "classpath:application-wallet.yml"           # Wallet 설정
 ```
 
 ### 1.2 `application-issuer-sdk.yml`
@@ -59,10 +85,19 @@ Issuer SDK 동작에 필요한 메타데이터 경로, 외부 서비스 URL, 보
 
 ```yaml
 issuer:
-  base-url: http://10.48.17.124:8080
+  server-ip: 10.48.17.124 # 서버IP
+  server-port: 8082 # 서버포트
+  base-url: http://${issuer.server-ip}:${issuer.server-port}
   data-dir: /path/to/data # 메타데이터 및 인증서가 포함된 디렉토리
-  metadata-file-path: metadata/issuer_meta_univ_local.json # 메타데이터 파일 경로 (data-dir 상대 경로)
-  root-ca-file-name: rootCA.crt # (선택) x5c proof 검증을 위한 Root CA
+  metadata-file-path: metadata/issuer_meta_univ.json # 메타데이터 파일 경로 (data-dir 상대 경로)
+  # x5c proof 검증을 위한 인증서 파일 및 경로
+  root-ca-file-name: rootCA.crt 
+  root-ca-file-name: cert/rootCA.crt
+  issuer-cert-file-name: cert/issuer.crt
+  intermediate-cert-file-name: cert/intermediate.crt
+  holder-cert-file-name: cert/holder.crt
+  wallet-file-name: forten.wallet
+  # 발급 지원 Credential foramt 및 identifiers
   sdk:
     credential-configurations:
       StudentID:
@@ -70,11 +105,25 @@ issuer:
         identifiers:
           - TEC
           - UCR
+      VerifiableIdSD:
+        format: dc+sd-jwt
+        identifiers:
+          - NationalID
+          - PID
+      VerifiableIdSDCert:
+        format: dc+sd-jwt-cert
+        identifiers:
+          - NationalIDCert
+      mDoc:
+        format: mso-mdoc
+        identifiers:
+          - mDL
+          - mDocPID
 
 # 인가 서버 및 리소스 서버 보안 설정
 clients:
   auth-server:
-    url: http://localhost:8080
+    url: ${issuer.base-url}
 
 spring:
   security:
@@ -88,6 +137,12 @@ spring:
 Authorization Server 관련 설정을 정의합니다. (OAuth2 Client 및 연동 설정)
 
 ```yaml
+issuer:
+  server-ip: 10.48.17.124 # 서버IP
+  server-port: 8082 # 서버포트
+  base-url: https://${issuer.server-ip}
+
+# google login 적용 시 설정
 spring:
   security:
     oauth2:
@@ -103,11 +158,36 @@ spring:
 
 oid4vc:
   auth:
-    issuer-url: http://10.48.17.124:8080
+    issuer-url: ${issuer.base-url}
+    # 클라이언트 등록 시 설정값
     clients:
-      redirect-url: http://10.48.17.124:8080/auth/callback
+      client-id: "oid4vci-client"
+      client-secret: "secret"
+      redirect-url: ${issuer.base-url}/auth/callback
+      redirect-uris:
+        - https://oauth.pstmn.io/v1/callback
+        - http://localhost:8081/auth/callback
+      scopes:
+        - openid
+      android:
+        client-id: "oid4vci-android"
+        redirect-uris:
+          - "org.omnione.did.sdk.oid4vc://callback"
+        scopes:
+          - "openid"
+          - "eu.europa.ec.eudi.pid_vc_sd_jwt"
+          - "eu.europa.ec.eudi.pid_mdoc"
+          - "eu.europa.ec.eudi.mdl_mdoc"
+      ios:
+        client-id: "oid4vci-ios"
+        redirect-uris:
+          - "oid4vc-app://callback"
+        scopes:
+          - "openid"
+          - "eu.europa.ec.eudi.pid_mdoc"
+          - "eu.europa.ec.eudi.mdl_mdoc"
       issuer-server:
-        url: http://10.48.17.124:8080
+        url: ${issuer.base-url}
 ```
 
 ### 1.4 `application-database.yml`
@@ -115,14 +195,33 @@ oid4vc:
 
 ```yaml
 spring:
+  liquibase:
+    change-log: classpath:/db/changelog/master.xml
+    enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/issuer_db
-    username: user
-    password: password
     driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://127.0.0.1:5430/issuer
+    username: omn
+    password: omn
   jpa:
+    open-in-view: true
+    show-sql: true
     hibernate:
-      ddl-auto: validate # Liquibase 사용 시 validate 권장
+      ddl-auto: none
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+    properties:
+      hibernate:
+        format_sql: false
+```
+
+### 1.5 `application-wallet.yml`
+walelt 정보를 설정합니다.
+
+```yaml
+wallet:
+  file-path: forten.wallet
+  password: 123456
 ```
 
 ---
@@ -131,7 +230,7 @@ spring:
 
 OID4VC 프로토콜에서 중요한 Issuer Metadata를 정의하고 적용합니다.
 
-### 2.1 메타데이터 파일 작성 (`issuer_meta_univ_local.json`)
+### 2.1 메타데이터 파일 작성 (`issuer_meta_univ.json`)
 `metadata/` 디렉토리에 위치하며, 각 **Endpoint URL**과 **지원하는 Credential 설정**을 정의합니다.
 
 ```json
@@ -159,11 +258,12 @@ public class IssuerSecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            .authorizeHttpRequests(authorize -> authorize
-                .requestMatchers("/credential-offer/**", "/.well-known/**").permitAll() // 공개 Endpoint
-                .anyRequest().authenticated() // 그 외는 토큰 필요
-            )
-            .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                .securityMatcher("/credential/**", "/credential-offer/**", "/deferred_credential", "/nonce", "/notification", "/.well-known/**", "/qr-data/**", "/oid4vci/**", "/get-credential-identifier", "/metadata-page", "/api/metadata/**", "/claims-page", "/api/claims/**")
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/credential/**").authenticated()
+                        .anyRequest().permitAll())
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                .csrf(csrf -> csrf.disable());
         return http.build();
     }
 }
@@ -175,21 +275,59 @@ public class IssuerSecurityConfig {
 ```java
 @Configuration
 @RequiredArgsConstructor
-public class DynamicEndpointConfig {
-    
-    private final CredentialService credentialService;
+public class IssuerEndpointConfig {
+
     private final RequestMappingHandlerMapping requestMappingHandlerMapping;
+    private final CredentialService credentialService;
+    private final CredentialIssuanceController credentialIssuanceController;
+
     // ... Controller 주입
 
     @EventListener(ApplicationReadyEvent.class)
-    public void registerDynamicEndpoints() {
-        IssuerMetadataResponse metadata = credentialService.getIssuerMetadata();
-        
-        // 메타데이터 URL을 읽어 컨트롤러 메서드에 매핑
-        registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class);
-        registerEndpoint(metadata.getCredentialEndpoint(), RequestMethod.POST, "issueCredential", CredentialRequest.class, Jwt.class);
-        registerEndpoint(metadata.getNotificationEndpoint(), RequestMethod.POST, "handleNotification", NotificationRequest.class);
-        // ... 기타 Endpoint 등록
+    public void registerIssuerEndpoints() {
+        try {
+             // 메타데이터 URL을 읽어 컨트롤러 메서드에 매핑
+            IssuerMetadataResponse metadata = credentialService.getIssuerMetadata();
+
+            registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class);
+            registerEndpoint(metadata.getCredentialEndpoint(), RequestMethod.POST, "issueCredential", CredentialRequest.class, Jwt.class);
+            registerEndpoint(metadata.getNonceEndpoint(), RequestMethod.POST, "handleNonce");
+            registerEndpoint(metadata.getDeferredCredentialEndpoint(), RequestMethod.POST, "getDeferredCredential", DeferredCredentialRequest.class, Jwt.class);
+            registerEndpoint(metadata.getNotificationEndpoint(), RequestMethod.POST, "handleNotification", NotificationRequest.class);
+
+            // ... 기타 Endpoint 등록
+        } catch (NullPointerException | OID4VCIException e) {
+            log.error("Failed to register issuer endpoints", e);
+        }
+    }
+
+    private void registerEndpoint(String fullUrl, RequestMethod httpMethod, String methodName, Class<?>... parameterTypes) {
+        if (fullUrl == null || fullUrl.isBlank()) {
+            log.warn("Endpoint URL for method {} is missing in metadata. Skipping registration.", methodName);
+            return;
+        }
+
+        try {
+            String path = URI.create(fullUrl).getPath();
+            if (path == null || path.isBlank()) {
+                path = "/";
+            }
+
+            if ("getCredentialOffer".equals(methodName) && !path.contains("{")) {
+                path = path.endsWith("/") ? path + "{request_id}" : path + "/{request_id}";
+            }
+
+            Method method = CredentialIssuanceController.class.getMethod(methodName, parameterTypes);
+            
+            RequestMappingInfo mappingInfo = RequestMappingInfo
+                    .paths(path)
+                    .methods(httpMethod)
+                    .build();
+
+            requestMappingHandlerMapping.registerMapping(mappingInfo, credentialIssuanceController, method);
+        } catch (NoSuchMethodException e) {
+            log.error("Method {} not found in CredentialIssuanceController", methodName, e);
+        }
     }
 }
 ```
@@ -207,25 +345,45 @@ public class CredentialIssuanceController {
 
     private final CredentialService credentialService;
 
+    public CredentialIssuanceController(CredentialService credentialService) {
+        this.credentialService = credentialService;
+    }
+
     // 동적 매핑 대상 (URL 어노테이션 없음)
-    public ResponseEntity<Object> issueCredential(@RequestBody CredentialRequest request, 
-                                                  @AuthenticationPrincipal Jwt accessToken) {
-        Object response = credentialService.issueCredential(request, accessToken);
-        return ResponseEntity.ok(response);
-    }
-
     // PathVariable을 사용하는 경우
-    public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String requestId) {
-        return credentialService.processCredentialOffer(requestId, ...);
+    public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String request_id) throws OID4VCIException {
+        CredentialOfferRequest request = new CredentialOfferRequest();
+        request.setUserId("test");
+        CredentialOfferResponse response = credentialService.processCredentialOffer(request_id, request);
+        return response;
     }
 
-    // 알림 처리
-    public ResponseEntity<Void> handleNotification(@RequestBody NotificationRequest request) {
+    public ResponseEntity<Object> issueCredential(@RequestBody CredentialRequest request,
+            @AuthenticationPrincipal Jwt accessToken) throws OID4VCIException {
+        Object response = credentialService.issueCredential(request, accessToken);
+        if (response instanceof DeferredIssuanceResponse) {
+            return ResponseEntity.accepted().body(response);
+        } else {
+            return ResponseEntity.ok(response);
+        }
+    }
+
+    public CredentialResponse getDeferredCredential(@RequestBody DeferredCredentialRequest request,
+            @AuthenticationPrincipal Jwt accessToken) throws OID4VCIException {
+        return credentialService.getDeferredCredential(request.getTransactionId(), accessToken);
+    }
+
+    public NonceResponse handleNonce() {
+        return credentialService.handleNonce();
+    }
+
+    public void handleNotification(@RequestBody NotificationRequest request) {
         credentialService.handleNotification(request);
-        return ResponseEntity.ok().build();
     }
 }
 ```
+
+*  샘플에 구현되어 있는 IssuanceGatewayController, MetadataController, UserClaimsController 는 테스트를 위해 구성한 컨트롤러이며 실제 적용 시 상황에 맞춰서 구현한다.
 
 ---
 
@@ -251,8 +409,14 @@ DB 스키마 변경 이력을 관리하기 위해 Liquibase를 사용합니다.
 
 **changeset/set_master.xml:**
 ```xml
-<databaseChangeLog ...>
-    <include file="set.0/project-init_oid4vc.xml" relativeToChangelogFile="true"/>
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+  <include file="./set.0/project-init_oid4vc.xml" relativeToChangelogFile="true" />
+
 </databaseChangeLog>
 ```
 
@@ -311,8 +475,10 @@ public class Oid4vcOfferEntity extends BaseEntity {
 **2. Repository Interface (Oid4vcOfferRepository.java):**
 Spring Data JPA를 상속받아 CRUD 기능을 제공합니다.
 ```java
-public interface Oid4vcOfferRepository extends JpaRepository<Oid4vcOfferEntity, Long> {
+@Repository
+public interface Oid4vcOfferRepository extends JpaRepository<Oid4vcOfferEntity, String> {
     Optional<Oid4vcOfferEntity> findByOfferId(String offerId);
+    Optional<Oid4vcOfferEntity> findByPreAuthCode(String preAuthCode);
 }
 ```
 
@@ -321,12 +487,13 @@ SDK의 `CredentialOfferStore` 인터페이스를 구현하여, SDK가 요청하�
 ```java
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "spring.datasource.url")
 public class JpaCredentialOfferStore implements CredentialOfferStore {
     
     private final Oid4vcOfferRepository repository;
 
     @Override
-    public void save(String id, CredentialOffer offer) {
+    public void save(String requestId, PreAuthorizeResponse response) {
         Oid4vcOfferEntity entity = new Oid4vcOfferEntity();
         entity.setOfferId(id);
         // ... DTO -> Entity 변환 로직
@@ -335,6 +502,62 @@ public class JpaCredentialOfferStore implements CredentialOfferStore {
     
     // ... 기타 메서드 구현
 }
+```
+
+**참고 : DB 설정 없이 테스트 환경을 구성하고자 하는 경우, 응용 서버 내에 별도의 DB 로직을 구현할 필요 없이 다음 설정만 주석 처리하면 DB 연동 없이 서버를 구동할 수 있습니다.*
+
+```java
+// IssuerApplication.java
+
+@SpringBootApplication(scanBasePackages = {
+		"com.example.did.oid4vc.issuer",
+		"org.omnione.did.oid4vc.oid4vci",
+		"org.omnione.did.oid4vc.formatter"
+})
+@EnableFeignClients(basePackages = {
+		"com.example.did.oid4vc.issuer",
+		"org.omnione.did.oid4vc.oid4vci"
+})
+///////////////// 주석 처리 //////////////////////
+// @EnableJpaAuditing
+// @EnableJpaRepositories(basePackages = {
+// 		"com.example.did.oid4vc.issuer.db.repository",
+// 		"org.omnione.did.oid4vc.oid4vci"
+// })
+// @EntityScan(basePackages = {
+// 		"com.example.did.oid4vc.issuer.db.entity",
+// 		"org.omnione.did.oid4vc.oid4vci"
+// })
+///////////////// 주석 처리 //////////////////////
+@EnableConfigurationProperties({IssuerProperties.class, WalletProperty.class})
+public class IssuerApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(IssuerApplication.class, args);
+	}
+
+}
+
+
+// applicaiton.yml
+
+spring:
+///////////////// DB 예외 추가 //////////////////////
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.autoconfigure.liquibase.LiquibaseAutoConfiguration
+
+  config:
+    import:
+    ///////////////// 주석 처리 //////////////////////
+    # - "classpath:application-database-local.yml"
+    ///////////////// 주석 처리 //////////////////////
+      - "classpath:application-authorization-server-local.yml"
+      - "classpath:application-issuer-sdk-local.yml"
+      - "classpath:application-wallet.yml"
 ```
 
 ---
@@ -367,14 +590,35 @@ public class MockUserDataProvider implements UserDataProvider {
 ```
 
 ### 6.2 KeyDataProvider
-VC 서명에 사용할 키 정보를 반환합니다.
+Issuer 서명에 사용할 키 정보를 반환합니다.
 ```java
 @Service
 public class MockKeyDataProvider implements KeyDataProvider {
     @Override
-    public Map<String, Object> getKeyInfo(String userId, String credentialType) {
+    public IssuerKeyInfo getKeyInfo(String userId, String credentialType) {
         // KMS 연동 또는 Keystore 조회
-        return Map.of("privateKey", ..., "keyId", ...);
+
+
+
+        // wallet 사용 시 signer를 정의
+        ...
+        WalletManagerInterface finalWalletManager = walletManager;
+        CompactSigner signer = (keyId, hash) -> {
+            try {
+                return finalWalletManager.generateCompactSignatureFromHash(keyId, hash);
+            } catch (WalletException e) {
+                throw new RuntimeException(e);
+            }
+        };
+        ...
+        IssuerKeyInfo keyInfo = new IssuerKeyInfo();
+        keyInfo.setCompactSigner(signer);
+        keyInfo.setIssuerKid("did:omn:issuer?versionId=1#assert");
+        keyInfo.setIssuerKeyAlgorithm("Secp256r1");
+        .
+        .
+        return keyInfo; 
+
     }
 }
 ```
