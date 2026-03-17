@@ -22,7 +22,7 @@ package org.omnione.did.oid4vc.oid4vci.exception;
 public enum OID4VCIErrorCode implements OID4VCIErrorCodeInterface {
 
     // Base
-    ERR_CODE_OID4VCI_BASE("SSOID4VCI", ""),
+    ERR_CODE_OID4VCI_BASE("SSDKOVC", ""),
 
     // Credential Offer (01)
     ERR_CODE_OFFER_BASE(ERR_CODE_OID4VCI_BASE, "01", ""),
