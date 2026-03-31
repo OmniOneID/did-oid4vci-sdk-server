@@ -210,6 +210,23 @@
             background-color: #218838;
         }
 
+        .mobile-text {
+            display: inline;
+        }
+
+        .pc-text {
+            display: none;
+        }
+
+        @media (min-width: 900px) {
+            .mobile-text {
+                display: none;
+            }
+            .pc-text {
+                display: inline;
+            }
+        }
+
         @media (max-width: 600px) {
             .container {
                 padding: 20px;
@@ -225,6 +242,15 @@
 
             #txCodeDisplay {
                 font-size: 1.5rem;
+            }
+
+            .qr-code-wrapper {
+                display: none !important;
+            }
+
+            .info-group label[for="qrDataDisplay"],
+            #qrDataDisplay {
+                display: none !important;
             }
         }
     </style>
@@ -268,7 +294,10 @@
                     </div>
 
                     <input type="text" id="userId" name="userId" placeholder="User ID" required>
-                    <button type="submit" style="width: 100%; margin-top: 10px;">Generate QR Code</button>
+                    <button type="submit" style="width: 100%; margin-top: 10px;">
+                        <span class="mobile-text">Create Credential Offer</span>
+                        <span class="pc-text">Generate QR Code</span>
+                    </button>
                 </form>
 
                 <div style="margin-top: 15px; display: flex; gap: 10px;">

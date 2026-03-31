@@ -16,6 +16,8 @@
 
 package org.omnione.did.oid4vc.oid4vci.service;
 
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
+import org.omnione.did.oid4vc.formatter.util.SignatureUtil;
 import org.omnione.did.oid4vc.oid4vci.dto.credential.*;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
@@ -392,18 +394,27 @@ public class CredentialService {
             // ProtocolIssuer
             if (credentialType != null) {
                 final String type = credentialType;
+                
+                // 등록된 모든 ProtocolIssuer 목록 출력
+                logger.info("Checking [{}] ProtocolIssuers for credential type: {}", protocolIssuers.size(), type);
+                
                 Optional<ProtocolIssuer> protocolIssuer = protocolIssuers.stream()
-                        .filter(issuer -> issuer.supports(type))
+                        .filter(issuer -> {
+                            boolean supports = issuer.supports(type);
+                            logger.info("  - Issuer: {}, Supports '{}': {}", 
+                                    issuer.getClass().getSimpleName(), type, supports);
+                            return supports;
+                        })
                         .findFirst();
 
                 if (protocolIssuer.isPresent()) {
                     logger.info("Found ProtocolIssuer for type: {}", credentialType);
                     Map<String, Object> claims = userDataProvider.getUserClaims(userId, credentialType);
-                    Map<String, Object> keyInfo = keyDataProvider.getKeyInfo(userId, credentialType);
+                    IssuerKeyInfo keyInfo = keyDataProvider.getKeyInfo(userId, credentialType);
                     
                     // Add Wallet's public key from proof to keyInfo
                     if (proofJwk != null) {
-                        keyInfo.put("proof_jwk", proofJwk);
+                        keyInfo.setProofJwk(proofJwk);
                     }
                     
                     rawCredential = protocolIssuer.get().issueCredential(claims, keyInfo);
@@ -521,15 +532,13 @@ public class CredentialService {
                     compressed[0] = y.testBit(0) ? (byte) 0x03 : (byte) 0x02;
                     System.arraycopy(xBytes, 0, compressed, 1, 32);
 
-                    String compressedPubKeyMultibase = MultiBaseUtils.encode(compressed, MultiBaseType.base64);
-
                     String signingInput = jwtString.substring(0, jwtString.lastIndexOf('.'));
                     String signature = signedJWT.getSignature().toString();
 
-                    VerifyUtil.verifySignature(signingInput, signature, compressedPubKeyMultibase);
-                } catch (CryptoException e) {
-                    logger.error("Proof signature verification failed via KeyUtil: {}", e.getMessage());
-                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Proof signature verification failed");
+                    VerifyUtil.verify(signingInput, signature, compressed);
+                } catch (Exception e) {
+                    logger.error("Proof signature verification failed via SignatureUtil: {}", e.getMessage());
+                    throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Proof signature verification failed: " + e.getMessage());
                 }
             } else {
                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, "Unsupported public key type in x5c leaf certificate");

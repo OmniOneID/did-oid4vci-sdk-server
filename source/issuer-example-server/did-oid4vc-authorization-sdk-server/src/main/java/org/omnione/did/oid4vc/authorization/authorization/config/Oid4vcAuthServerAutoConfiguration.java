@@ -100,7 +100,8 @@ public class Oid4vcAuthServerAutoConfiguration {
             HttpSecurity http,
             RegisteredClientRepository registeredClientRepository,
             PreAuthorizedCodeGrantAuthenticationProvider preAuthorizedCodeGrantAuthenticationProvider,
-            CustomTokenResponseHandler customTokenResponseHandler) throws Exception {
+            CustomTokenResponseHandler customTokenResponseHandler,
+            Oid4vcAuthServerProperties properties) throws Exception {
 
         OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
                 new OAuth2AuthorizationServerConfigurer();
@@ -121,15 +122,17 @@ public class Oid4vcAuthServerAutoConfiguration {
                                 .authenticationConverter(request -> {
                                     String clientId = request.getParameter("client_id");
                                     String clientAssertionType = request.getParameter("client_assertion_type");
+                                    String androidClientId = properties.getClients().getAndroid().getClientId();
+                                    String iosClientId = properties.getClients().getIos().getClientId();
 
                                     if ("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation".equals(clientAssertionType)) {
                                         if (!StringUtils.hasText(clientId)) {
-                                            clientId = "oid4vci-android";
+                                            clientId = androidClientId;
                                         }
                                         return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
                                     }
 
-                                    if ("oid4vci-android".equals(clientId) || "oid4vci-ios".equals(clientId)) {
+                                    if (androidClientId != null && androidClientId.equals(clientId) || iosClientId != null && iosClientId.equals(clientId)) {
                                         return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
                                     }
                                     return null;
@@ -140,7 +143,10 @@ public class Oid4vcAuthServerAutoConfiguration {
                                         OAuth2ClientAuthenticationToken clientAuth = (OAuth2ClientAuthenticationToken) authentication;
                                         if (ClientAuthenticationMethod.NONE.equals(clientAuth.getClientAuthenticationMethod())) {
                                             String clientId = clientAuth.getPrincipal().toString();
-                                            if ("oid4vci-android".equals(clientId) || "oid4vci-ios".equals(clientId)) {
+                                            String androidClientId = properties.getClients().getAndroid().getClientId();
+                                            String iosClientId = properties.getClients().getIos().getClientId();
+
+                                            if (androidClientId != null && androidClientId.equals(clientId) || iosClientId != null && iosClientId.equals(clientId)) {
                                                 RegisteredClient registeredClient = registeredClientRepository.findByClientId(clientId);
                                                 if (registeredClient != null) {
                                                     return new OAuth2ClientAuthenticationToken(registeredClient, clientAuth.getClientAuthenticationMethod(), null);
@@ -239,48 +245,71 @@ public class Oid4vcAuthServerAutoConfiguration {
             PasswordEncoder passwordEncoder,
             Oid4vcAuthServerProperties properties) { // Properties 주입
 
-        RegisteredClient webClient = RegisteredClient.withId(UUID.randomUUID().toString())
-                .clientId("oid4vci-client")
-                .clientSecret(passwordEncoder.encode("secret"))
+        Oid4vcAuthServerProperties.Clients clientProps = properties.getClients();
+
+        RegisteredClient.Builder webClientBuilder = RegisteredClient.withId(UUID.randomUUID().toString())
+                .clientId(clientProps.getClientId())
+                .clientSecret(passwordEncoder.encode(clientProps.getClientSecret()))
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
-                .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)
-                .redirectUri("https://oauth.pstmn.io/v1/callback")
-                .redirectUri("http://localhost:8081/auth/callback")
-                .redirectUri(properties.getClients().getRedirectUrl()) // 프로퍼티 사용
-                .scope(OidcScopes.OPENID)
-                .scope("profile")
-                .scope("email")
-                .scope("UniversityDegree")
+                .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
+
+        if (clientProps.getRedirectUris() != null && !clientProps.getRedirectUris().isEmpty()) {
+            clientProps.getRedirectUris().forEach(webClientBuilder::redirectUri);
+        }
+        if (StringUtils.hasText(clientProps.getRedirectUrl())) {
+            webClientBuilder.redirectUri(clientProps.getRedirectUrl());
+        }
+
+        if (clientProps.getScopes() != null && !clientProps.getScopes().isEmpty()) {
+            clientProps.getScopes().forEach(webClientBuilder::scope);
+        }
+
+        RegisteredClient webClient = webClientBuilder
                 .clientSettings(ClientSettings.builder()
                         .requireProofKey(false)
                         .requireAuthorizationConsent(false)
                         .build())
                 .build();
 
-        RegisteredClient androidClient = RegisteredClient.withId(UUID.randomUUID().toString())
-                .clientId("oid4vci-android")
+        // Android Client
+        Oid4vcAuthServerProperties.ClientDetail androidProps = clientProps.getAndroid();
+        RegisteredClient.Builder androidClientBuilder = RegisteredClient.withId(UUID.randomUUID().toString())
+                .clientId(androidProps.getClientId())
                 .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
                 .clientAuthenticationMethod(new ClientAuthenticationMethod("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"))
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)
-                .redirectUri("org.omnione.did.sdk.oid4vc://callback")
-                .scope(OidcScopes.OPENID)
-                .scope("UniversityDegree")
-                .scope("eu.europa.ec.eudi.pid_vc_sd_jwt")
+                .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
+
+        if (androidProps.getRedirectUris() != null && !androidProps.getRedirectUris().isEmpty()) {
+            androidProps.getRedirectUris().forEach(androidClientBuilder::redirectUri);
+        }
+
+        if (androidProps.getScopes() != null && !androidProps.getScopes().isEmpty()) {
+            androidProps.getScopes().forEach(androidClientBuilder::scope);
+        }
+        RegisteredClient androidClient = androidClientBuilder
                 .clientSettings(ClientSettings.builder().requireProofKey(false).build())
                 .build();
 
-        RegisteredClient iosClient = RegisteredClient.withId(UUID.randomUUID().toString())
-                .clientId("oid4vci-ios")
+        // iOS Client
+        Oid4vcAuthServerProperties.ClientDetail iosProps = clientProps.getIos();
+        RegisteredClient.Builder iosClientBuilder = RegisteredClient.withId(UUID.randomUUID().toString())
+                .clientId(iosProps.getClientId())
                 .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
                 .clientAuthenticationMethod(new ClientAuthenticationMethod("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"))
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE)
-                .redirectUri("oid4vc-app://callback")
-                .scope(OidcScopes.OPENID)
-                .scope("UniversityDegree")
+                .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
+
+        if (iosProps.getRedirectUris() != null && !iosProps.getRedirectUris().isEmpty()) {
+            iosProps.getRedirectUris().forEach(iosClientBuilder::redirectUri);
+        }
+
+        if (iosProps.getScopes() != null && !iosProps.getScopes().isEmpty()) {
+            iosProps.getScopes().forEach(iosClientBuilder::scope);
+        }
+        RegisteredClient iosClient = iosClientBuilder
                 .clientSettings(ClientSettings.builder().requireProofKey(false).build())
                 .build();
 

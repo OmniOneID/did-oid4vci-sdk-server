@@ -20,6 +20,9 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "oid4vc.auth")
@@ -34,8 +37,16 @@ public class Oid4vcAuthServerProperties {
     @Getter
     @Setter
     public static class Clients {
+        // web client properties
+        private String clientId = "oid4vci-client";
+        private String clientSecret = "secret";
         // clients.redirect-url
         private String redirectUrl = "http://localhost:8080/auth/callback";
+        private List<String> redirectUris = new ArrayList<>();
+        private List<String> scopes = new ArrayList<>();
+
+        private ClientDetail android = new ClientDetail();
+        private ClientDetail ios = new ClientDetail();
 
         // clients.issuer-server.url
         private IssuerServer issuerServer = new IssuerServer();
@@ -45,5 +56,13 @@ public class Oid4vcAuthServerProperties {
         public static class IssuerServer {
             private String url = "http://localhost:8080";
         }
+    }
+
+    @Getter
+    @Setter
+    public static class ClientDetail {
+        private String clientId;
+        private List<String> redirectUris = new ArrayList<>();
+        private List<String> scopes = new ArrayList<>();
     }
 }

@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'org.omnione.did.oid4vc.oid4vci'
-version = '0.0.1-SNAPSHOT'
+version = '3.0.0'
 
 repositories {
     mavenCentral()
@@ -27,6 +27,7 @@ bootJar {
 
 jar {
 	enabled = true
+    archiveClassifier = ''
     // Bundle local libs into the jar
     from {
         fileTree(dir: 'libs', include: ['*.jar']).collect { zipTree(it) }

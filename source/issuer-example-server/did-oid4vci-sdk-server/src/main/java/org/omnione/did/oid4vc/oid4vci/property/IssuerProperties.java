@@ -26,5 +26,8 @@ public class IssuerProperties {
     private String dataDir;
     private String metadataFilePath;
     private String rootCaFileName;
+    private String issuerCertFileName;
+    private String intermediateCertFileName;
+    private String holderCertFileName;
     private String walletFileName;
 }

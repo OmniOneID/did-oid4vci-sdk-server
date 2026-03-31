@@ -16,8 +16,10 @@
 
 package org.omnione.did.oid4vc.oid4vci.service;
 
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
+
 import java.util.Map;
 
 public interface KeyDataProvider {
-    Map<String, Object> getKeyInfo(String userId, String credentialType);
+    IssuerKeyInfo getKeyInfo(String userId, String credentialType);
 }
