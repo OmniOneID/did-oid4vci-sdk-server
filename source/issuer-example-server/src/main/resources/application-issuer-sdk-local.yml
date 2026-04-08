@@ -23,10 +23,10 @@ issuer:
         identifiers:
           - NationalID
           - PID
-      VerifiableIdSDCert:
-        format: dc+sd-jwt-cert
+      VerifiableIdSDDid:
+        format: dc+sd-jwt-did
         identifiers:
-          - NationalIDCert
+          - NationalIDWithDID
       mDoc:
         format: mso-mdoc
         identifiers:
