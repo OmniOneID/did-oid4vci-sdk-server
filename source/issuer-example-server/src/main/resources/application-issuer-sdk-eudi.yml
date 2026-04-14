@@ -12,6 +12,8 @@ issuer:
   holder-cert-file-name: cert/holder.crt
   wallet-file-name: forten.wallet
   sdk:
+    config-source:
+      type: yaml
     credential-configurations:
       StudentID:
         format: open-did-vc
