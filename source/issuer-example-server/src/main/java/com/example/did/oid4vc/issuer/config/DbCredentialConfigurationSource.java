@@ -20,6 +20,7 @@ import com.example.did.oid4vc.issuer.db.entity.Oid4vcCredentialConfigEntity;
 import com.example.did.oid4vc.issuer.db.repository.Oid4vcCredentialConfigRepository;
 import org.omnione.did.oid4vc.oid4vci.spi.CredentialConfigurationSource;
 import org.omnione.did.oid4vc.oid4vci.spi.model.CredentialConfigurationDefinition;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Component("dbCredentialConfigurationSource")
+@ConditionalOnBean(Oid4vcCredentialConfigRepository.class)
 public class DbCredentialConfigurationSource implements CredentialConfigurationSource {
 
     private final Oid4vcCredentialConfigRepository repository;
