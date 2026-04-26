@@ -1,52 +1,12 @@
 {
   "credential_issuer": "https://photospheric-nondyspeptically-donny.ngrok-free.dev",
-  "authorization_server": ["https://photospheric-nondyspeptically-donny.ngrok-free.dev"],
+  "authorization_servers": ["https://photospheric-nondyspeptically-donny.ngrok-free.dev"],
   "credential_offer_endpoint": "https://photospheric-nondyspeptically-donny.ngrok-free.dev/credential-offer",
   "credential_endpoint": "https://photospheric-nondyspeptically-donny.ngrok-free.dev/credential",
   "token_endpoint": "https://photospheric-nondyspeptically-donny.ngrok-free.dev/oauth2/token",
   "nonce_endpoint": "https://photospheric-nondyspeptically-donny.ngrok-free.dev/nonce",
   "deferred_credential_endpoint": "https://photospheric-nondyspeptically-donny.ngrok-free.dev/deferred_credential",
   "notification_endpoint": "https://photospheric-nondyspeptically-donny.ngrok-free.dev/notification",
-  "credential_request_encryption": {
-    "enc_values_supported": [
-      "A128GCM",
-      "A256GCM",
-      "A128CBC-HS256",
-      "A256CBC-HS512",
-      "ECDH-ES"
-    ],
-    "encryption_required": false,
-    "jwks": {
-      "keys": [
-        {
-          "alg": "ECDH-ES",
-          "crv": "P-256",
-          "kid": "D6KSZ43BrxnLwBAajruJpB1t7TrsWuE-mAn6ihHqT8w",
-          "kty": "EC",
-          "use": "enc",
-          "x": "xuUPSgobyy2Pxw-rUgmYHe92K4JuuFIAKu1vbIw6pgo",
-          "y": "HoYHVVdZdEdVYZWf_ryHhgd4ak5-6xykpvFgZaK_Z8Q"
-        }
-      ]
-    }
-  },
-  "credential_response_encryption": {
-    "alg_values_supported": [
-      "RSA1_5",
-      "RSA-OAEP",
-      "RSA-OAEP-256",
-      "ECDH-ES"
-    ],
-    "enc_values_supported": [
-      "A128CBC-HS256",
-      "A192CBC-HS384",
-      "A256CBC-HS512",
-      "A128GCM",
-      "A192GCM",
-      "A256GCM"
-    ],
-    "encryption_required": false
-  },
   "display": [
     {
       "locale": "en",

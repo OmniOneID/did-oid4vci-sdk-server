@@ -137,13 +137,18 @@
             margin-bottom: 5px;
         }
 
+        .info-wrapper input[readonly],
+        .info-wrapper textarea[readonly] {
+            background-color: #f5f6f7;
+        }
+
         .info-wrapper input,
         .info-wrapper textarea {
             width: 100%;
             padding: 10px;
             border: 1px solid #dddfe2;
             border-radius: 6px;
-            background-color: #f5f6f7;
+            background-color: #ffffff;
             font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
             font-size: 13px;
             box-sizing: border-box;
@@ -320,7 +325,7 @@
                         </div>
                         <div class="info-group">
                             <label for="qrDataDisplay">Full Offer URI (qrData)</label>
-                            <textarea id="qrDataDisplay" readonly></textarea>
+                            <textarea id="qrDataDisplay" placeholder="Enter URI to generate QR code"></textarea>
                             <button type="button" id="deepLinkButton" style="display: none;">Access Deep Link</button>
                         </div>
                     </div>
@@ -330,6 +335,53 @@
     </div>
 
     <script>
+        const qrDataDisplay = document.getElementById('qrDataDisplay');
+        const qrImage = document.getElementById('qrCodeImage');
+        const deepLinkButton = document.getElementById('deepLinkButton');
+
+        function updateQrFromUri(uri) {
+            if (!uri || !uri.trim()) return;
+
+            fetch('/qr-data/generate-qr-from-uri', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ uri: uri.trim() })
+            })
+            .then(response => {
+                if (!response.ok) return response.json().then(err => Promise.reject(err));
+                return response.json();
+            })
+            .then(data => {
+                if (data.qrImage) {
+                    qrImage.src = "data:image/png;base64," + data.qrImage;
+                }
+            })
+            .catch(error => {
+                console.error('Error updating QR:', error);
+            });
+        }
+
+        qrDataDisplay.addEventListener('input', function() {
+            const uri = this.value;
+            if (uri) {
+                deepLinkButton.style.display = 'block';
+                // debounce QR update
+                clearTimeout(this.timeout);
+                this.timeout = setTimeout(() => updateQrFromUri(uri), 500);
+            } else {
+                deepLinkButton.style.display = 'none';
+            }
+        });
+
+        deepLinkButton.onclick = function () {
+            const uri = qrDataDisplay.value;
+            if (uri) {
+                window.location.href = uri;
+            }
+        };
+
         document.getElementById('credentialOfferForm').addEventListener('submit', function (event) {
             event.preventDefault();
             const userId = document.getElementById('userId').value;
@@ -344,10 +396,7 @@
 
             const txCodeGroup = document.getElementById('txCodeGroup');
             const resultContainer = document.getElementById('resultContainer');
-            const qrImage = document.getElementById('qrCodeImage');
             const txCodeDisplay = document.getElementById('txCodeDisplay');
-            const qrDataDisplay = document.getElementById('qrDataDisplay');
-            const deepLinkButton = document.getElementById('deepLinkButton');
 
             qrImage.src = '';
             txCodeDisplay.value = '';
@@ -388,9 +437,6 @@
                     }
                     if (data.qrData) {
                         deepLinkButton.style.display = 'block';
-                        deepLinkButton.onclick = function () {
-                            window.location.href = data.qrData;
-                        };
                     } else {
                         deepLinkButton.style.display = 'none';
                     }

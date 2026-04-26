@@ -30,6 +30,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -37,13 +38,16 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -72,9 +76,17 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.StringUtils;
+import org.springframework.web.filter.OncePerRequestFilter;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
@@ -89,6 +101,7 @@ import java.util.stream.Collectors;
 @EnableConfigurationProperties(Oid4vcAuthServerProperties.class)
 @EnableFeignClients(clients = {IssuerFeign.class})
 @ComponentScan(basePackages = "org.omnione.did.oid4vc.authorization.authorization")
+@Slf4j
 public class Oid4vcAuthServerAutoConfiguration {
 
     private static final KeyPair rsaKeyPair = generateRsaKey();
@@ -123,7 +136,9 @@ public class Oid4vcAuthServerAutoConfiguration {
                                     String clientId = request.getParameter("client_id");
                                     String clientAssertionType = request.getParameter("client_assertion_type");
                                     String androidClientId = properties.getClients().getAndroid().getClientId();
+                                    String androidOpenidClientId = properties.getClients().getAndroidOpenid().getClientId();
                                     String iosClientId = properties.getClients().getIos().getClientId();
+                                    String iosOpenidClientId = properties.getClients().getIosOpenid().getClientId();
 
                                     if ("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation".equals(clientAssertionType)) {
                                         if (!StringUtils.hasText(clientId)) {
@@ -132,7 +147,10 @@ public class Oid4vcAuthServerAutoConfiguration {
                                         return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
                                     }
 
-                                    if (androidClientId != null && androidClientId.equals(clientId) || iosClientId != null && iosClientId.equals(clientId)) {
+                                    if (androidClientId != null && androidClientId.equals(clientId)
+                                            || androidOpenidClientId != null && androidOpenidClientId.equals(clientId)
+                                            || iosClientId != null && iosClientId.equals(clientId)
+                                            || iosOpenidClientId != null && iosOpenidClientId.equals(clientId)) {
                                         return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
                                     }
                                     return null;
@@ -144,9 +162,14 @@ public class Oid4vcAuthServerAutoConfiguration {
                                         if (ClientAuthenticationMethod.NONE.equals(clientAuth.getClientAuthenticationMethod())) {
                                             String clientId = clientAuth.getPrincipal().toString();
                                             String androidClientId = properties.getClients().getAndroid().getClientId();
+                                            String androidOpenidClientId = properties.getClients().getAndroidOpenid().getClientId();
                                             String iosClientId = properties.getClients().getIos().getClientId();
+                                            String iosOpenidClientId = properties.getClients().getIosOpenid().getClientId();
 
-                                            if (androidClientId != null && androidClientId.equals(clientId) || iosClientId != null && iosClientId.equals(clientId)) {
+                                            if (androidClientId != null && androidClientId.equals(clientId)
+                                                    || androidOpenidClientId != null && androidOpenidClientId.equals(clientId)
+                                                    || iosClientId != null && iosClientId.equals(clientId)
+                                                    || iosOpenidClientId != null && iosOpenidClientId.equals(clientId)) {
                                                 RegisteredClient registeredClient = registeredClientRepository.findByClientId(clientId);
                                                 if (registeredClient != null) {
                                                     return new OAuth2ClientAuthenticationToken(registeredClient, clientAuth.getClientAuthenticationMethod(), null);
@@ -171,6 +194,34 @@ public class Oid4vcAuthServerAutoConfiguration {
                         exceptions.authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/login"))
                 )
                 .apply(authorizationServerConfigurer);
+
+        http.addFilterAfter(new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+                    throws ServletException, IOException {
+                String androidOpenidClientId = properties.getClients().getAndroidOpenid().getClientId();
+                String iosOpenidClientId = properties.getClients().getIosOpenid().getClientId();
+                if ("/oauth2/authorize".equals(request.getRequestURI())) {
+                    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                    boolean anonymous = authentication == null || !authentication.isAuthenticated()
+                            || "anonymousUser".equals(authentication.getPrincipal());
+                    if ((StringUtils.hasText(androidOpenidClientId)
+                            && androidOpenidClientId.equals(request.getParameter("client_id"))
+                            || StringUtils.hasText(iosOpenidClientId)
+                            && iosOpenidClientId.equals(request.getParameter("client_id")))
+                            && anonymous) {
+                        HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
+                        requestCache.saveRequest(request, response);
+                        LoginUrlAuthenticationEntryPoint entryPoint = new LoginUrlAuthenticationEntryPoint("/login");
+                        entryPoint.commence(request, response,
+                                new InsufficientAuthenticationException("Authentication required for OpenID wallet client"));
+                        return;
+                    }
+                }
+
+                filterChain.doFilter(request, response);
+            }
+        }, SecurityContextHolderFilter.class);
 
         http.getConfigurer(OAuth2AuthorizationServerConfigurer.class)
                 .tokenEndpoint(tokenEndpoint ->
@@ -293,6 +344,30 @@ public class Oid4vcAuthServerAutoConfiguration {
                 .clientSettings(ClientSettings.builder().requireProofKey(false).build())
                 .build();
 
+        // Android OpenID Client
+        Oid4vcAuthServerProperties.ClientDetail androidOpenidProps = clientProps.getAndroidOpenid();
+        RegisteredClient androidOpenidClient = null;
+        if (StringUtils.hasText(androidOpenidProps.getClientId())) {
+            RegisteredClient.Builder androidOpenidClientBuilder = RegisteredClient.withId(UUID.randomUUID().toString())
+                    .clientId(androidOpenidProps.getClientId())
+                    .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                    .clientAuthenticationMethod(new ClientAuthenticationMethod("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"))
+                    .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                    .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
+
+            if (androidOpenidProps.getRedirectUris() != null && !androidOpenidProps.getRedirectUris().isEmpty()) {
+                androidOpenidProps.getRedirectUris().forEach(androidOpenidClientBuilder::redirectUri);
+            }
+
+            if (androidOpenidProps.getScopes() != null && !androidOpenidProps.getScopes().isEmpty()) {
+                androidOpenidProps.getScopes().forEach(androidOpenidClientBuilder::scope);
+            }
+
+            androidOpenidClient = androidOpenidClientBuilder
+                    .clientSettings(ClientSettings.builder().requireProofKey(false).build())
+                    .build();
+        }
+
         // iOS Client
         Oid4vcAuthServerProperties.ClientDetail iosProps = clientProps.getIos();
         RegisteredClient.Builder iosClientBuilder = RegisteredClient.withId(UUID.randomUUID().toString())
@@ -313,6 +388,39 @@ public class Oid4vcAuthServerAutoConfiguration {
                 .clientSettings(ClientSettings.builder().requireProofKey(false).build())
                 .build();
 
+        // iOS OpenID Client
+        Oid4vcAuthServerProperties.ClientDetail iosOpenidProps = clientProps.getIosOpenid();
+        RegisteredClient iosOpenidClient = null;
+        if (StringUtils.hasText(iosOpenidProps.getClientId())) {
+            RegisteredClient.Builder iosOpenidClientBuilder = RegisteredClient.withId(UUID.randomUUID().toString())
+                    .clientId(iosOpenidProps.getClientId())
+                    .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                    .clientAuthenticationMethod(new ClientAuthenticationMethod("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation"))
+                    .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                    .authorizationGrantType(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
+
+            if (iosOpenidProps.getRedirectUris() != null && !iosOpenidProps.getRedirectUris().isEmpty()) {
+                iosOpenidProps.getRedirectUris().forEach(iosOpenidClientBuilder::redirectUri);
+            }
+
+            if (iosOpenidProps.getScopes() != null && !iosOpenidProps.getScopes().isEmpty()) {
+                iosOpenidProps.getScopes().forEach(iosOpenidClientBuilder::scope);
+            }
+
+            iosOpenidClient = iosOpenidClientBuilder
+                    .clientSettings(ClientSettings.builder().requireProofKey(false).build())
+                    .build();
+        }
+
+        if (androidOpenidClient != null && iosOpenidClient != null) {
+            return new InMemoryRegisteredClientRepository(webClient, androidClient, androidOpenidClient, iosClient, iosOpenidClient);
+        }
+        if (androidOpenidClient != null) {
+            return new InMemoryRegisteredClientRepository(webClient, androidClient, androidOpenidClient, iosClient);
+        }
+        if (iosOpenidClient != null) {
+            return new InMemoryRegisteredClientRepository(webClient, androidClient, iosClient, iosOpenidClient);
+        }
         return new InMemoryRegisteredClientRepository(webClient, androidClient, iosClient);
     }
 

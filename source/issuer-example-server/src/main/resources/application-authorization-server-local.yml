@@ -40,8 +40,25 @@ oid4vc:
           - "eu.europa.ec.eudi.pid_vc_sd_jwt"
           - "eu.europa.ec.eudi.pid_mdoc"
           - "eu.europa.ec.eudi.mdl_mdoc"
+      android-openid:
+        client-id: "oid4vci-android-opendid"
+        redirect-uris:
+          - "org.omnione.did.sdk.oid4vc://callback"
+        scopes:
+          - "openid"
+          - "eu.europa.ec.eudi.pid_vc_sd_jwt"
+          - "eu.europa.ec.eudi.pid_mdoc"
+          - "eu.europa.ec.eudi.mdl_mdoc"
       ios:
         client-id: "oid4vci-ios"
+        redirect-uris:
+          - "oid4vc-app://callback"
+        scopes:
+          - "openid"
+          - "eu.europa.ec.eudi.pid_mdoc"
+          - "eu.europa.ec.eudi.mdl_mdoc"
+      ios-openid:
+        client-id: "oid4vci-ios-opendid"
         redirect-uris:
           - "oid4vc-app://callback"
         scopes:

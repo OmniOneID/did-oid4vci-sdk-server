@@ -31,7 +31,7 @@ public class PreAuthorizationService {
 
     private final InMemoryPreAuthorizedCodeRepository repository;
     private static final int PRE_AUTHORIZED_CODE_EXPIRY_SECONDS = 600;
-    private static final int USER_PIN_LENGTH = 4;
+    private static final int USER_PIN_LENGTH = 6;
 
     public PreAuthorizationService(InMemoryPreAuthorizedCodeRepository repository) {
         this.repository = repository;

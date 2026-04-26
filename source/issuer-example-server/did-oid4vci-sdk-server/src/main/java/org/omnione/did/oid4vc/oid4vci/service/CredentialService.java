@@ -161,14 +161,11 @@ public class CredentialService {
                 && preAuthorizeResponse != null) {
             String preAuthorizedCode = preAuthorizeResponse.getPreAuthorizedCode();
             String userPin = preAuthorizeResponse.getUserPin();
-            String issuerState = generateIssuerState();
 
-            sessionStore.saveIssuerState(issuerState, request.getUserId());
             sessionStore.savePreAuthorizedCode(preAuthorizedCode, request.getUserId());
 
             PreAuthorizedCodeGrantDto preAuthGrant = new PreAuthorizedCodeGrantDto();
             preAuthGrant.setPreAuthorizedCode(preAuthorizedCode);
-            preAuthGrant.setIssuerState(issuerState);
 
             if (userPin != null && !userPin.isEmpty()) {
                 TxCodeDto txCodeDto = new TxCodeDto();

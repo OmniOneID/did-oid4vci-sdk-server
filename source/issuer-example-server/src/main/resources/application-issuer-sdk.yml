@@ -1,6 +1,6 @@
 issuer:
   server-ip: 192.168.3.130
-  server-port: 8082
+  server-port: 8096
   base-url: http://${issuer.server-ip}:${issuer.server-port}
   data-dir: .
   metadata-file-path: metadata/issuer_meta_univ.json
@@ -11,8 +11,7 @@ issuer:
   wallet-file-name: forten.wallet
   sdk:
     config-source:
-      type: composite
-      priority: db-first
+      type: yaml
     credential-configurations:
       StudentID:
         format: open-did-vc
