@@ -2,6 +2,15 @@
 
 본 문서는 응용 서버(Issuer Server)에 `issuer-sdk` 및 `authorization-sdk`를 통합하여 OID4VC 기반의 자격증명(VC) 발급 시스템을 구축하는 방법을 설명합니다.
 
+추가로, 최신 SDK 기준으로는 다음 순서로 적용 여부를 점검하는 것을 권장합니다.
+
+1. SDK JAR 및 필수 의존성을 프로젝트에 추가
+2. Spring Boot 스캔 범위에 SDK 패키지를 포함
+3. issuer, authorization, database, wallet 프로퍼티 파일 구성
+4. Issuer metadata 준비
+5. 응용 서버 구현체 및 DB 모드 구현체 작성
+6. `issuer.sdk.config-source.type` 설정 후 발급 경로 검증
+
 ---
 
 ## 0. SDK 의존성 추가 (Build Configuration)
@@ -133,6 +142,29 @@ spring:
           jwk-set-uri: ${clients.auth-server.url}/oauth2/jwks
 ```
 
+추가 설정 항목은 다음과 같습니다.
+
+- `issuer.sdk.config-source.type`: credential configuration 소스 선택
+- `issuer.sdk.config-source.priority`: `type=composite` 사용 시 우선순위
+
+`issuer.sdk.config-source.type`의 가능한 값:
+
+- `yaml`
+- `db`
+- `composite`
+
+`issuer.sdk.config-source.priority`의 가능한 값:
+
+- `db-first`
+- `yaml-first`
+
+`format` 값은 SDK가 지원하는 값과 정확히 일치해야 합니다. 예:
+
+- `open-did-vc`
+- `dc+sd-jwt`
+- `dc+sd-jwt-did`
+- `mso-mdoc`
+
 ### 1.3 `application-authorization-server.yml`
 Authorization Server 관련 설정을 정의합니다. (OAuth2 Client 및 연동 설정)
 
@@ -243,6 +275,29 @@ OID4VC 프로토콜에서 중요한 Issuer Metadata를 정의하고 적용합니
 }
 ```
 *   **중요:** 여기에 정의된 Endpoint URL은 SDK가 동적으로 컨트롤러에 매핑할 때 사용됩니다.
+
+최신 SDK 기준으로 아래 항목은 반드시 제공되어야 합니다.
+
+- `credential_issuer`
+- `credential_offer_endpoint`
+- `credential_endpoint`
+- `nonce_endpoint`
+- `deferred_credential_endpoint`
+- `notification_endpoint`
+- `credential_configurations_supported`
+
+예시:
+
+```json
+{
+  "credential_issuer": "http://10.48.17.124:8082",
+  "credential_offer_endpoint": "http://10.48.17.124:8082/credential-offer",
+  "credential_endpoint": "http://10.48.17.124:8082/credential",
+  "nonce_endpoint": "http://10.48.17.124:8082/nonce",
+  "deferred_credential_endpoint": "http://10.48.17.124:8082/deferred_credential",
+  "notification_endpoint": "http://10.48.17.124:8082/notification"
+}
+```
 
 ---
 
@@ -560,6 +615,106 @@ spring:
       - "classpath:application-wallet.yml"
 ```
 
+### 5.3 Credential Configuration DB 모드 추가 구현
+최신 SDK에서 `issuer.sdk.config-source.type=db` 또는 `composite`를 사용하는 경우, credential configuration 조회용 구현이 추가로 필요합니다.
+
+**1. 테이블 생성 예시**
+
+```sql
+create table t_oid4vc_credential_config (
+    id bigserial primary key,
+    config_id varchar(128) not null,
+    format varchar(128) not null,
+    credential_identifier varchar(128) not null,
+    enabled boolean not null default true,
+    created_at timestamp not null default current_timestamp,
+    updated_at timestamp null,
+    constraint uk_oid4vc_credential_config unique (config_id, credential_identifier)
+);
+```
+
+**2. Entity 예시**
+
+```java
+@Entity
+@Table(name = "t_oid4vc_credential_config", uniqueConstraints = {
+    @UniqueConstraint(columnNames = {"config_id", "credential_identifier"})
+})
+public class Oid4vcCredentialConfigEntity extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "config_id", nullable = false)
+    private String configId;
+
+    @Column(name = "format", nullable = false)
+    private String format;
+
+    @Column(name = "credential_identifier", nullable = false)
+    private String credentialIdentifier;
+
+    @Column(name = "enabled", nullable = false)
+    private boolean enabled = true;
+}
+```
+
+**3. Repository 예시**
+
+```java
+public interface Oid4vcCredentialConfigRepository extends JpaRepository<Oid4vcCredentialConfigEntity, Long> {
+    List<Oid4vcCredentialConfigEntity> findAllByEnabledTrue();
+    List<Oid4vcCredentialConfigEntity> findAllByConfigIdAndEnabledTrue(String configId);
+    List<Oid4vcCredentialConfigEntity> findAllByCredentialIdentifierAndEnabledTrue(String credentialIdentifier);
+}
+```
+
+**4. `dbCredentialConfigurationSource` 구현 예시**
+
+bean 이름은 반드시 `dbCredentialConfigurationSource`를 사용합니다.
+
+```java
+@Component("dbCredentialConfigurationSource")
+public class DbCredentialConfigurationSource implements CredentialConfigurationSource {
+
+    private final Oid4vcCredentialConfigRepository repository;
+
+    public DbCredentialConfigurationSource(Oid4vcCredentialConfigRepository repository) {
+        this.repository = repository;
+    }
+
+    @Override
+    public Optional<CredentialConfigurationDefinition> findByConfigId(String configId) {
+        return toDefinition(repository.findAllByConfigIdAndEnabledTrue(configId));
+    }
+
+    @Override
+    public Optional<CredentialConfigurationDefinition> findByIdentifier(String identifier) {
+        return toDefinition(repository.findAllByCredentialIdentifierAndEnabledTrue(identifier));
+    }
+
+    @Override
+    public List<CredentialConfigurationDefinition> findAll() {
+        // 동일 config_id를 하나의 설정으로 묶어서 반환
+    }
+}
+```
+
+**5. 초기 데이터 예시**
+
+```sql
+insert into t_oid4vc_credential_config (config_id, format, credential_identifier, enabled)
+values
+  ('StudentID', 'open-did-vc', 'TEC', true),
+  ('StudentID', 'open-did-vc', 'UCR', true),
+  ('VerifiableIdSD', 'dc+sd-jwt', 'NationalID', true),
+  ('VerifiableIdSD', 'dc+sd-jwt', 'PID', true),
+  ('VerifiableIdSDCert', 'dc+sd-jwt-did', 'NationalIDWithDID', true),
+  ('mDoc', 'mso-mdoc', 'mDL', true),
+  ('mDoc', 'mso-mdoc', 'mDocPID', true);
+```
+
 ---
 
 ## 6. Provider 개발
@@ -683,3 +838,47 @@ public class IssuanceGatewayController {
 </body>
 </html>
 ```
+
+---
+
+## 8. Credential Configuration 운영 모드
+
+### 8.1 YAML 모드
+고정된 설정을 사용할 경우 다음과 같이 설정합니다.
+
+```yaml
+issuer:
+  sdk:
+    config-source:
+      type: yaml
+```
+
+### 8.2 DB 모드
+DB에서 credential configuration을 조회할 경우 다음과 같이 설정합니다.
+
+```yaml
+issuer:
+  sdk:
+    config-source:
+      type: db
+```
+
+필수 준비 항목:
+
+- `t_oid4vc_credential_config` 테이블
+- Entity
+- Repository
+- `dbCredentialConfigurationSource`
+- 초기 데이터
+
+### 8.3 Composite 모드
+YAML과 DB를 함께 사용할 경우 다음과 같이 설정합니다.
+
+```yaml
+issuer:
+  sdk:
+    config-source:
+      type: composite
+      priority: db-first
+```
+

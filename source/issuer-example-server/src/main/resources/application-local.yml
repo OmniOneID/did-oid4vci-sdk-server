@@ -12,6 +12,6 @@ spring:
   config:
     import:
 #      - "classpath:application-database-local.yml"
-      - "classpath:application-authorization-server-local.yml"
-      - "classpath:application-issuer-sdk-local.yml"
+      - "classpath:application-authorization-server-eudi.yml"
+      - "classpath:application-issuer-sdk-eudi.yml"
       - "classpath:application-wallet.yml"

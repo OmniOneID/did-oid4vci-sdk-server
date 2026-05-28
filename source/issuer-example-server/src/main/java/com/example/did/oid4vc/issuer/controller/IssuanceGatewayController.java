@@ -73,6 +73,21 @@ public class IssuanceGatewayController {
         }
     }
 
+    @PostMapping("/qr-data/generate-qr-from-uri")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> generateQrFromUri(@RequestBody Map<String, String> data) {
+        String uri = data.get("uri");
+        try {
+            Map<String, Object> response = issuanceGatewayService.generateQrFromUri(uri);
+            return ResponseEntity.ok(response);
+        } catch (IOException | WriterException e) {
+            log.error("Error generating QR from URI", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", OID4VCIErrorCode.ERR_CODE_OFFER_GENERATE_FAILED.getCode(),
+                            "message", OID4VCIErrorCode.ERR_CODE_OFFER_GENERATE_FAILED.getMsg()));
+        }
+    }
+
     @ResponseBody
     @GetMapping("/get-credential-identifier")
     public List<String> getCredentialIdentifier(

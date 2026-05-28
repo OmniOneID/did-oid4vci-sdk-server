@@ -16,6 +16,7 @@
 
 package org.omnione.did.oid4vc.oid4vci.dto.metadata;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
@@ -25,22 +26,20 @@ import java.util.Map;
 
 @Getter
 @Setter
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class IssuerMetadataResponse {
 
     @JsonProperty("credential_issuer")
     private String credentialIssuer;
 
-    @JsonProperty("authorization_server")
-    private List<String> authorizationServer;
+    @JsonProperty("authorization_servers")
+    private List<String> authorizationServers;
 
     @JsonProperty("credential_offer_endpoint")
     private String credentialOfferEndpoint;
 
     @JsonProperty("credential_endpoint")
     private String credentialEndpoint;
-
-    @JsonProperty("token_endpoint")
-    private String tokenEndpoint;
 
     @JsonProperty("nonce_endpoint")
     private String nonceEndpoint;
@@ -51,19 +50,92 @@ public class IssuerMetadataResponse {
     @JsonProperty("notification_endpoint")
     private String notificationEndpoint;
 
-    @JsonProperty("credential_response_encryption_alg_values_supported")
-    private String[] credentialResponseEncryptionAlgValuesSupported;
+    @JsonProperty("credential_request_encryption")
+    private CredentialRequestEncryption credentialRequestEncryption;
 
-    @JsonProperty("credential_response_encryption_enc_values_supported")
-    private String[] credentialResponseEncryptionEncValuesSupported;
+    @JsonProperty("credential_response_encryption")
+    private CredentialResponseEncryption credentialResponseEncryption;
 
-    @JsonProperty("require_credential_response_encryption")
-    private boolean requireCredentialResponseEncryption;
+    @JsonProperty("display")
+    private List<IssuerDisplay> display;
 
-    @JsonProperty("credential_identifiers_supported")
-    private boolean credentialIdentifiersSupported;
+    @JsonProperty("grants_supported")
+    private Map<String, Object> grantsSupported;
+
+    @JsonProperty("batch_credential_issuance")
+    private BatchCredentialIssuance batchCredentialIssuance;
 
     @JsonProperty("credential_configurations_supported")
     private Map<String, Object> credentialConfigurationsSupported;
 
+    /**
+     * credential_request_encryption sub object
+     */
+    @Getter
+    @Setter
+    public static class CredentialRequestEncryption {
+        @JsonProperty("enc_values_supported")
+        private List<String> encValuesSupported;
+
+        @JsonProperty("encryption_required")
+        private boolean encryptionRequired;
+
+        @JsonProperty("jwks")
+        private Map<String, Object> jwks;
+    }
+
+    /**
+     * credential_response_encryption sub object
+     */
+    @Getter
+    @Setter
+    public static class CredentialResponseEncryption {
+        @JsonProperty("encryption_required")
+        private boolean encryptionRequired;
+
+        @JsonProperty("alg_values_supported")
+        private List<String> algValuesSupported;
+
+        @JsonProperty("enc_values_supported")
+        private List<String> encValuesSupported;
+    }
+
+    /**
+     * display sub object
+     */
+    @Getter
+    @Setter
+    public static class IssuerDisplay {
+        @JsonProperty("locale")
+        private String locale;
+
+        @JsonProperty("name")
+        private String name;
+
+        @JsonProperty("logo")
+        private Logo logo;
+    }
+
+    /**
+     * display.logo sub object
+     */
+    @Getter
+    @Setter
+    public static class Logo {
+        @JsonProperty("uri")
+        private String uri;
+
+        @JsonProperty("alt_text")
+        private String altText;
+    }
+
+    /**
+     * batch_credential_issuance sub object
+     */
+    @Getter
+    @Setter
+    public static class BatchCredentialIssuance {
+        @JsonProperty("batch_size")
+        private Integer batchSize;
+    }
 }

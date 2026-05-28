@@ -147,7 +147,7 @@
 
     <div class="auth-example">
         <p><strong>Authorization Example</strong></p>
-        <p>http://localhost:8081/oauth2/authorize?response_type=code&amp;client_id=oid4vci-client&amp;scope=openid%20UniversityDegree&amp;redirect_uri=http://127.0.0.1:8081/auth/callback&amp;state=12345</p>
+        <p th:text="${authorizationExampleUrl}">Authorization example URL</p>
         <p><strong>user / password</strong></p>
     </div>
 </div>

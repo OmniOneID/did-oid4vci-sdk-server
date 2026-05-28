@@ -17,22 +17,22 @@
 package org.omnione.did.oid4vc.oid4vci.service;
 
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
-import org.omnione.did.oid4vc.formatter.util.SignatureUtil;
+import org.omnione.did.oid4vc.oid4vci.adapter.Oid4vcIssuer;
 import org.omnione.did.oid4vc.oid4vci.dto.credential.*;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
-import org.omnione.did.oid4vc.oid4vci.config.IssuerSdkProperties;
 import org.omnione.did.oid4vc.oid4vci.dto.credentialoffer.*;
 import org.omnione.did.oid4vc.oid4vci.api.dto.PreAuthorizeResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.metadata.IssuerMetadataResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.nonce.NonceResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.notification.NotificationRequest;
+import org.omnione.did.oid4vc.oid4vci.registry.GeneratorRegistry;
+import org.omnione.did.oid4vc.oid4vci.spi.CredentialConfigurationSource;
+import org.omnione.did.oid4vc.oid4vci.spi.model.CredentialConfigurationDefinition;
 import org.omnione.did.oid4vc.oid4vci.service.store.CNonceStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.CredentialOfferStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.SessionStore;
-import org.omnione.did.oid4vc.oid4vci.service.store.CNonceStore;
-import org.omnione.did.oid4vc.oid4vci.spi.ProtocolIssuer;
 import org.omnione.did.oid4vc.oid4vci.util.Constants;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSHeader;
@@ -72,8 +72,8 @@ public class CredentialService {
     private static final Logger logger = LoggerFactory.getLogger(CredentialService.class);
 
     private final IssuerProperties issuerProperties;
-    private final IssuerSdkProperties issuerSdkProperties;
-    private final List<ProtocolIssuer> protocolIssuers;
+    private final CredentialConfigurationSource credentialConfigurationSource;
+    private final GeneratorRegistry generatorRegistry;
     private final UserDataProvider userDataProvider;
     private final KeyDataProvider keyDataProvider;
     private final SharedStateService sharedStateService;
@@ -84,8 +84,8 @@ public class CredentialService {
     private final CNonceStore cNonceStore;
 
     public CredentialService(IssuerProperties issuerProperties,
-                             IssuerSdkProperties issuerSdkProperties,
-                             List<ProtocolIssuer> protocolIssuers,
+                             CredentialConfigurationSource credentialConfigurationSource,
+                             GeneratorRegistry generatorRegistry,
                              UserDataProvider userDataProvider,
                              KeyDataProvider keyDataProvider,
                              SharedStateService sharedStateService,
@@ -95,8 +95,8 @@ public class CredentialService {
                              SessionStore sessionStore,
                              CNonceStore cNonceStore) {
         this.issuerProperties = issuerProperties;
-        this.issuerSdkProperties = issuerSdkProperties;
-        this.protocolIssuers = protocolIssuers;
+        this.credentialConfigurationSource = credentialConfigurationSource;
+        this.generatorRegistry = generatorRegistry;
         this.userDataProvider = userDataProvider;
         this.keyDataProvider = keyDataProvider;
         this.sharedStateService = sharedStateService;
@@ -161,14 +161,11 @@ public class CredentialService {
                 && preAuthorizeResponse != null) {
             String preAuthorizedCode = preAuthorizeResponse.getPreAuthorizedCode();
             String userPin = preAuthorizeResponse.getUserPin();
-            String issuerState = generateIssuerState();
 
-            sessionStore.saveIssuerState(issuerState, request.getUserId());
             sessionStore.savePreAuthorizedCode(preAuthorizedCode, request.getUserId());
 
             PreAuthorizedCodeGrantDto preAuthGrant = new PreAuthorizedCodeGrantDto();
             preAuthGrant.setPreAuthorizedCode(preAuthorizedCode);
-            preAuthGrant.setIssuerState(issuerState);
 
             if (userPin != null && !userPin.isEmpty()) {
                 TxCodeDto txCodeDto = new TxCodeDto();
@@ -277,6 +274,8 @@ public class CredentialService {
                         "'credential_configuration_id' and 'credential_identifier' MUST NOT be used together.");
             }
 
+            List<Map<String, Object>> proofJwks = new ArrayList<>();
+
             if (request.getProofs() != null) {
                 Proofs proofs = request.getProofs();
                 boolean hasDiVp = proofs.getDiVp() != null && !proofs.getDiVp().isEmpty();
@@ -294,6 +293,7 @@ public class CredentialService {
                 }
 
                 if (hasJwt) {
+                    String verifiedNonce = null;
                     for (String jwtStr : proofs.getJwt()) {
                         SignedJWT signedJWT = SignedJWT.parse(jwtStr);
                         
@@ -301,20 +301,28 @@ public class CredentialService {
                         if (signedJWT.getHeader().getJWK() != null) {
                             Map<String, Object> jwk = signedJWT.getHeader().getJWK().toJSONObject();
                             logger.info("Extracted JWK from proof header: {}", jwk);
-                            // keyInfo는 나중에 ProtocolIssuer에서 사용됨
+                            proofJwks.add(jwk);
                         }
 
                         String nonceFromProof = signedJWT.getJWTClaimsSet().getStringClaim("nonce");
                         if (nonceFromProof != null && !nonceFromProof.isEmpty()) {
-                            if (cNonceStore.contains(nonceFromProof)) {
-                                logger.info("c_nonce verification successful. Removing from store: {}", nonceFromProof);
-                                cNonceStore.remove(nonceFromProof);
+                            logger.info("Nonce from proof JWT: {}", nonceFromProof);
+                            if (verifiedNonce != null && verifiedNonce.equals(nonceFromProof)) {
+                                logger.info("c_nonce already verified in current request: {}", nonceFromProof);
+                            } else if (cNonceStore.contains(nonceFromProof)) {
+                                logger.info("c_nonce verification successful: {}", nonceFromProof);
+                                verifiedNonce = nonceFromProof;
                             } else {
+                                logger.warn("c_nonce verification failed for proof nonce: {}", nonceFromProof);
                                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID_NONCE, "c_nonce verification failed.");
                             }
                         }
 
                         handleJwtSignatureVerification(jwtStr, signedJWT);
+                    }
+                    if (verifiedNonce != null) {
+                        logger.info("Removing verified c_nonce after processing all proofs: {}", verifiedNonce);
+                        cNonceStore.remove(verifiedNonce);
                     }
                 }
                 else if (hasDiVp) {
@@ -361,72 +369,42 @@ public class CredentialService {
                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_USER_NOT_FOUND, "User ID (sub) is missing from the access token.");
             }
 
-            String credentialType = null;
+            CredentialConfigurationDefinition credentialConfigurationDefinition = resolveCredentialConfiguration(
+                    credentialConfigurationId, credentialIdentifier);
+            String credentialType = resolveCredentialType(credentialConfigurationDefinition, credentialIdentifier);
 
-            if (credentialIdentifier != null && !credentialIdentifier.isBlank()) {
-                credentialType = credentialIdentifier;
+            logger.info("Resolved credential config: configId={}, format={}, credentialType={}",
+                    credentialConfigurationDefinition.configId(),
+                    credentialConfigurationDefinition.format(),
+                    credentialType);
 
-            } else if (credentialConfigurationId != null && !credentialConfigurationId.isBlank()) {
-                Set<String> identifiers = issuerSdkProperties.getIdentifiersByConfigId(credentialConfigurationId);
-                if (identifiers != null && !identifiers.isEmpty()) {
-                    credentialType = identifiers.iterator().next(); // Use the first identifier
-                } else {
-                    credentialType = credentialConfigurationId; // Fallback
-                }
-            }
+            CredentialResponse response = new CredentialResponse();
+            List<Credential> credentialList = new ArrayList<>();
 
-            logger.info("  Determined credentialType for issuer lookup: [{}]", credentialType);
-
-            Map<String, Object> proofJwk = null;
-            if (request.getProofs() != null && request.getProofs().getJwt() != null && !request.getProofs().getJwt().isEmpty()) {
-                try {
-                    SignedJWT signedJWT = SignedJWT.parse(request.getProofs().getJwt().get(0));
-                    if (signedJWT.getHeader().getJWK() != null) {
-                        proofJwk = signedJWT.getHeader().getJWK().toJSONObject();
-                    }
-                } catch (ParseException e) {
-                    logger.warn("Failed to parse JWT proof for JWK extraction", e);
-                }
-            }
-
-            Object rawCredential = null;
-
-            // ProtocolIssuer
             if (credentialType != null) {
-                final String type = credentialType;
-                
-                // 등록된 모든 ProtocolIssuer 목록 출력
-                logger.info("Checking [{}] ProtocolIssuers for credential type: {}", protocolIssuers.size(), type);
-                
-                Optional<ProtocolIssuer> protocolIssuer = protocolIssuers.stream()
-                        .filter(issuer -> {
-                            boolean supports = issuer.supports(type);
-                            logger.info("  - Issuer: {}, Supports '{}': {}", 
-                                    issuer.getClass().getSimpleName(), type, supports);
-                            return supports;
-                        })
-                        .findFirst();
+                List<Map<String, Object>> jwksToIssue = proofJwks.isEmpty()
+                        ? Collections.singletonList(null)
+                        : proofJwks;
 
-                if (protocolIssuer.isPresent()) {
-                    logger.info("Found ProtocolIssuer for type: {}", credentialType);
+                for (Map<String, Object> proofJwk : jwksToIssue) {
                     Map<String, Object> claims = userDataProvider.getUserClaims(userId, credentialType);
                     IssuerKeyInfo keyInfo = keyDataProvider.getKeyInfo(userId, credentialType);
-                    
-                    // Add Wallet's public key from proof to keyInfo
+
                     if (proofJwk != null) {
                         keyInfo.setProofJwk(proofJwk);
                     }
-                    
-                    rawCredential = protocolIssuer.get().issueCredential(claims, keyInfo);
+
+                    Oid4vcIssuer protocolIssuer = new Oid4vcIssuer(
+                            generatorRegistry.getByFormat(credentialConfigurationDefinition.format()),
+                            credentialConfigurationDefinition.identifiers());
+                    Object rawCredential = protocolIssuer.issueCredential(claims, keyInfo);
+
+                    Credential credential = new Credential();
+                    credential.setCredential(rawCredential);
+                    credentialList.add(credential);
                 }
             }
 
-            CredentialResponse response = new CredentialResponse();
-
-            Credential credential = new Credential();
-            credential.setCredential(rawCredential);
-            List<Credential> credentialList = new ArrayList<>();
-            credentialList.add(credential);
             response.setCredentials(credentialList);
 
             return response;
@@ -434,6 +412,43 @@ public class CredentialService {
         } catch (ParseException e) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_PARSE_FAILED, "Failed to parse proof JWT", e);
         }
+    }
+
+    private CredentialConfigurationDefinition resolveCredentialConfiguration(String credentialConfigurationId,
+                                                                            String credentialIdentifier) throws OID4VCIException {
+        Optional<CredentialConfigurationDefinition> resolved = Optional.empty();
+
+        if (credentialConfigurationId != null && !credentialConfigurationId.isBlank()) {
+            resolved = credentialConfigurationSource.findByConfigId(credentialConfigurationId);
+            if (resolved.isEmpty()) {
+                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_CREDENTIAL_NOT_FOUND,
+                        "Credential configuration not found: " + credentialConfigurationId);
+            }
+        } else if (credentialIdentifier != null && !credentialIdentifier.isBlank()) {
+            resolved = credentialConfigurationSource.findByIdentifier(credentialIdentifier);
+            if (resolved.isEmpty()) {
+                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_UNSUPPORTED_FORMAT,
+                        "No credential configuration found for identifier: " + credentialIdentifier);
+            }
+        }
+
+        return resolved.orElseThrow(() ->
+                new OID4VCIException(OID4VCIErrorCode.ERR_CODE_GENERAL_INVALID_PARAMETER,
+                        "Unable to resolve credential configuration."));
+    }
+
+    private String resolveCredentialType(CredentialConfigurationDefinition definition, String requestedIdentifier)
+            throws OID4VCIException {
+        if (requestedIdentifier != null && !requestedIdentifier.isBlank()) {
+            return requestedIdentifier;
+        }
+
+        if (definition.identifiers() != null && !definition.identifiers().isEmpty()) {
+            return definition.identifiers().iterator().next();
+        }
+
+        throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_GENERAL_INVALID_PARAMETER,
+                "No credential identifier is configured for: " + definition.configId());
     }
 
     private String generateIssuerState() {

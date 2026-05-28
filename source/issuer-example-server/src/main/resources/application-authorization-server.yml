@@ -1,7 +1,7 @@
 # 서버 배포용 인가 서버 설정
 issuer:
   server-ip: 192.168.3.130
-  server-port: 8082
+  server-port: 8096
   base-url: http://${issuer.server-ip}:${issuer.server-port}
 
 # google login
@@ -43,8 +43,27 @@ oid4vc:
           - "eu.europa.ec.eudi.pid_vc_sd_jwt"
           - "eu.europa.ec.eudi.pid_mdoc"
           - "eu.europa.ec.eudi.mdl_mdoc"
+      android-openid:
+        client-id: "oid4vci-android-opendid"
+        redirect-uris:
+          - "org.omnione.did.sdk.oid4vc://callback"
+        scopes:
+          - "openid"
+          - "UniversityDegree"
+          - "eu.europa.ec.eudi.pid_vc_sd_jwt"
+          - "eu.europa.ec.eudi.pid_mdoc"
+          - "eu.europa.ec.eudi.mdl_mdoc"
       ios:
         client-id: "oid4vci-ios"
+        redirect-uris:
+          - "oid4vc-app://callback"
+        scopes:
+          - "openid"
+          - "UniversityDegree"
+          - "eu.europa.ec.eudi.pid_mdoc"
+          - "eu.europa.ec.eudi.mdl_mdoc"
+      ios-openid:
+        client-id: "oid4vci-ios-opendid"
         redirect-uris:
           - "oid4vc-app://callback"
         scopes:

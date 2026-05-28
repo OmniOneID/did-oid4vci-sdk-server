@@ -16,19 +16,43 @@
 
 package org.omnione.did.oid4vc.authorization.authorization.controller;
 
+import org.omnione.did.oid4vc.authorization.authorization.config.Oid4vcAuthServerProperties;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 public class LoginController {
 
+    private final Oid4vcAuthServerProperties properties;
+
+    public LoginController(Oid4vcAuthServerProperties properties) {
+        this.properties = properties;
+    }
+
     @GetMapping("/login")
     public String login(@RequestParam(value = "error", required = false) String error, Model model) {
         if (error != null) {
             model.addAttribute("errorMessage", "Invalid username or password.");
         }
+        String scope = properties.getClients().getScopes().isEmpty()
+                ? "openid"
+                : String.join(" ", properties.getClients().getScopes());
+        String redirectUri = properties.getClients().getRedirectUris().isEmpty()
+                ? properties.getClients().getRedirectUrl()
+                : properties.getClients().getRedirectUris().get(0);
+        String authorizationExampleUrl = UriComponentsBuilder.fromUriString(properties.getIssuerUrl())
+                .path("/oauth2/authorize")
+                .queryParam("response_type", "code")
+                .queryParam("client_id", properties.getClients().getClientId())
+                .queryParam("scope", scope)
+                .queryParam("redirect_uri", redirectUri)
+                .queryParam("state", "12345")
+                .build()
+                .toUriString();
+        model.addAttribute("authorizationExampleUrl", authorizationExampleUrl);
         return "login";
     }
 

@@ -12,6 +12,8 @@ issuer:
   holder-cert-file-name: cert/holder.crt
   wallet-file-name: forten.wallet
   sdk:
+    config-source:
+      type: yaml
     credential-configurations:
       StudentID:
         format: open-did-vc
@@ -23,10 +25,10 @@ issuer:
         identifiers:
           - NationalID
           - PID
-      VerifiableIdSDCert:
-        format: dc+sd-jwt-cert
+      VerifiableIdSDDid:
+        format: dc+sd-jwt-did
         identifiers:
-          - NationalIDCert
+          - NationalIDWithDID
       mDoc:
         format: mso-mdoc
         identifiers:

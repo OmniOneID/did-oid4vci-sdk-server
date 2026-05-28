@@ -46,7 +46,9 @@ public class Oid4vcAuthServerProperties {
         private List<String> scopes = new ArrayList<>();
 
         private ClientDetail android = new ClientDetail();
+        private ClientDetail androidOpenid = new ClientDetail();
         private ClientDetail ios = new ClientDetail();
+        private ClientDetail iosOpenid = new ClientDetail();
 
         // clients.issuer-server.url
         private IssuerServer issuerServer = new IssuerServer();

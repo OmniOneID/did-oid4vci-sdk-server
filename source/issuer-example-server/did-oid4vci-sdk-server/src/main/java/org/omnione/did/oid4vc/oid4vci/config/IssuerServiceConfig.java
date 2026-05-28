@@ -16,17 +16,63 @@
 
 package org.omnione.did.oid4vc.oid4vci.config;
 
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
+import org.omnione.did.oid4vc.oid4vci.registry.AnnotationBasedGeneratorRegistry;
+import org.omnione.did.oid4vc.oid4vci.registry.GeneratorRegistry;
+import org.omnione.did.oid4vc.oid4vci.spi.CredentialConfigurationSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
 
 /**
  * Configuration for Issuer services.
- * Individual Oid4vcIssuer beans are now automatically registered by IssuerRegistryPostProcessor
- * based on @VcFormat annotations and application properties.
+ * Generator beans are discovered through @VcFormat annotations and configuration
+ * resolution is delegated to a pluggable CredentialConfigurationSource.
  */
 @Configuration
-@EnableConfigurationProperties(IssuerSdkProperties.class)
+@EnableConfigurationProperties({IssuerSdkProperties.class, IssuerSdkSourceProperties.class})
 public class IssuerServiceConfig {
-    // Manual bean definitions removed.
-    // IssuerRegistryPostProcessor automatically handles registration of ProtocolIssuers.
+
+    @Bean("yamlCredentialConfigurationSource")
+    public CredentialConfigurationSource yamlCredentialConfigurationSource(IssuerSdkProperties properties) {
+        return new YamlCredentialConfigurationSource(properties);
+    }
+
+    @Bean
+    public CredentialConfigurationSource credentialConfigurationSource(IssuerSdkSourceProperties sourceProperties,
+                                                                      @Qualifier("yamlCredentialConfigurationSource")
+                                                                      CredentialConfigurationSource yamlCredentialConfigurationSource,
+                                                                      @Qualifier("dbCredentialConfigurationSource")
+                                                                      ObjectProvider<CredentialConfigurationSource> dbCredentialConfigurationSourceProvider) {
+        CredentialConfigurationSource dbCredentialConfigurationSource =
+                dbCredentialConfigurationSourceProvider.getIfAvailable();
+
+        return switch (sourceProperties.getType()) {
+            case YAML -> yamlCredentialConfigurationSource;
+            case DB -> {
+                if (dbCredentialConfigurationSource == null) {
+                    throw new IllegalStateException("DB config source is selected but no dbCredentialConfigurationSource bean is registered.");
+                }
+                yield dbCredentialConfigurationSource;
+            }
+            case COMPOSITE -> {
+                if (dbCredentialConfigurationSource == null) {
+                    throw new IllegalStateException("Composite config source requires a dbCredentialConfigurationSource bean.");
+                }
+                if (sourceProperties.getPriority() == IssuerSdkSourceProperties.Priority.YAML_FIRST) {
+                    yield new CompositeCredentialConfigurationSource(yamlCredentialConfigurationSource, dbCredentialConfigurationSource);
+                }
+                yield new CompositeCredentialConfigurationSource(dbCredentialConfigurationSource, yamlCredentialConfigurationSource);
+            }
+        };
+    }
+
+    @Bean
+    public GeneratorRegistry generatorRegistry(List<VcGenerator> generators) {
+        return new AnnotationBasedGeneratorRegistry(generators);
+    }
 }

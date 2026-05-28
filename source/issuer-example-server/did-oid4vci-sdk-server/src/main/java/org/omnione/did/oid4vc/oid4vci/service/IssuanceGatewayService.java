@@ -154,4 +154,11 @@ public class IssuanceGatewayService {
         
         return new ArrayList<>(credentialIdentifiers);
     }
+
+    public Map<String, Object> generateQrFromUri(String uri) throws IOException, WriterException {
+        QrImageData qrImageData = makeQrImage(uri);
+        Map<String, Object> response = new HashMap<>();
+        response.put("qrImage", qrImageData.getQrImage());
+        return response;
+    }
 }
