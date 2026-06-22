@@ -51,7 +51,7 @@ public class IssuerEndpointConfig {
         try {
             IssuerMetadataResponse metadata = credentialService.getIssuerMetadata();
 
-            registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class);
+            registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class, String.class);
             registerEndpoint(metadata.getCredentialEndpoint(), RequestMethod.POST, "issueCredential", CredentialRequest.class, Jwt.class);
             registerEndpoint(metadata.getNonceEndpoint(), RequestMethod.POST, "handleNonce");
             registerEndpoint(metadata.getDeferredCredentialEndpoint(), RequestMethod.POST, "getDeferredCredential", DeferredCredentialRequest.class, Jwt.class);
@@ -76,7 +76,7 @@ public class IssuerEndpointConfig {
             }
 
             if ("getCredentialOffer".equals(methodName) && !path.contains("{")) {
-                path = path.endsWith("/") ? path + "{request_id}" : path + "/{request_id}";
+                path = path.endsWith("/") ? path + "{request_id}/{configuration_id}" : path + "/{request_id}/{configuration_id}";
             }
 
             Method method = CredentialIssuanceController.class.getMethod(methodName, parameterTypes);

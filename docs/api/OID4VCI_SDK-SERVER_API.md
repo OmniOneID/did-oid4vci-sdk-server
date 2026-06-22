@@ -17,12 +17,13 @@ OID4VCI SDK Server API
 
 - Subject: OID4VCI SDK Server API
 - Author: Sangjun Kim
-- Date: 2026-02-02
-- Version: v1.0.0
+- Date: 2026-06-19
+- Version: v1.1.0
 
 | Version | Date       | Changes                   |
 | ------- | ---------- | ------------------------- |
 | v1.0.0  | 2026-02-02 | Initial release           |
+| v1.1.0  | 2026-06-19 | Synchronized public APIs, SPI types, and data models with the SDK source |
 
 
 <div style="page-break-after: always;"></div>
@@ -37,13 +38,17 @@ OID4VCI SDK Server API
         - [1.1.5 getIssuerMetadata](#115-getissuermetadata)
         - [1.1.6 handleNonce](#116-handlenonce)
         - [1.1.7 handleNotification](#117-handlenotification)
+        - [1.1.8 createCredentialOffer](#118-createcredentialoffer)
     - [1.2 IssuanceGatewayService](#12-issuancegatewayservice)
         - [1.2.1 generateCredentialOfferUri](#121-generatecredentialofferuri)
+        - [1.2.2 getCredentialIdentifier](#122-getcredentialidentifier)
+        - [1.2.3 generateQrFromUri](#123-generateqrfromuri)
 - [2. Interfaces (SPI)](#2-interfaces-spi)
     - [2.1 UserDataProvider](#21-userdataprovider)
     - [2.2 KeyDataProvider](#22-keydataprovider)
     - [2.3 ProtocolIssuer](#23-protocolissuer)
-    - [2.4 Store Interfaces](#24-store-interfaces)
+    - [2.4 CredentialConfigurationSource](#24-credentialconfigurationsource)
+    - [2.5 Store Interfaces](#25-store-interfaces)
 - [3. Data Classes](#3-data-classes)
     - [3.1 CredentialRequest](#31-credentialrequest)
     - [3.2 Proofs](#32-proofs)
@@ -62,7 +67,7 @@ This document defines the Server SDK API for implementing the **OpenID for Verif
 ### Key Features
 - Credential Offer generation and management (Pre-Authorized & Authorization Code Flow)
 - Processing of credential issuance requests and Proof validation
-- Support for Deferred Issuance
+- Deferred issuance DTO and store contracts (the current service issues immediately)
 - Provision of Issuer Metadata and dynamic endpoint management
 - Support for various VC formats (SD-JWT, OpenDID VC, etc.)
 
@@ -91,6 +96,7 @@ This document defines the Server SDK API for implementing the **OpenID for Verif
 |-----------|------|-------------|---------|----------|
 | requestId | String | Request identifier (Starts with 'p': Pre-Auth, 'a': Auth Code) | M | |
 | request | CredentialOfferRequest | Offer request information | M | |
+| configurationId | String | Credential configuration ID to include in the offer | M | |
 
 ### Output Parameters
 
@@ -101,7 +107,11 @@ This document defines the Server SDK API for implementing the **OpenID for Verif
 ### Function Declaration
 
 ```java
-public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request) throws OID4VCIException
+public CredentialOfferResponse processCredentialOffer(
+    String requestId,
+    CredentialOfferRequest request,
+    String configurationId
+) throws OID4VCIException
 ```
 
 <br>
@@ -122,12 +132,22 @@ public CredentialOfferResponse processCredentialOffer(String requestId, Credenti
 | Parameter | Type | Description | **M/O** | **Note** |
 |-----------|------|-------------|---------|----------|
 | userId | String | User identifier | M | |
+| configurationId | String | Credential configuration ID to include in the offer | M | |
 
 ### Output Parameters
 
 | Type | Description | **M/O** | **Note** |
 |------|-------------|---------|----------|
 | TestCredentialOfferResponse | Test Offer information and PIN code | M | |
+
+### Function Declaration
+
+```java
+public TestCredentialOfferResponse createTestCredentialOffer(
+    String userId,
+    String configurationId
+) throws OID4VCIException
+```
 
 <br>
 
@@ -252,6 +272,27 @@ public void handleNotification(NotificationRequest request)
 
 <br>
 
+### 1.1.8 createCredentialOffer
+
+Creates an offer for a pre-authorized or authorization-code flow. The authorization-code overload rejects other grant types.
+
+```java
+public CredentialOfferResponse createCredentialOffer(
+    CredentialOfferRequest request,
+    PreAuthorizeResponse preAuthorizeResponse,
+    String grantType,
+    String configurationId
+) throws OID4VCIException
+
+public CredentialOfferResponse createCredentialOffer(
+    CredentialOfferRequest request,
+    String grantType,
+    String configurationId
+) throws OID4VCIException
+```
+
+<br>
+
 ## 1.2 IssuanceGatewayService
 
 ### 1.2.1 generateCredentialOfferUri
@@ -271,6 +312,9 @@ public void handleNotification(NotificationRequest request)
 |-----------|------|-------------|---------|----------|
 | userId | String | User identifier | M | |
 | grantType | String | Grant type (e.g., pre-authorized_code) | M | |
+| offerType | String | `value` embeds the offer; other values use `credential_offer_uri` | M | |
+| scheme | String | URI scheme; defaults to `openid-credential-offer://` when blank | O | |
+| configurationId | String | Credential configuration ID to include in the offer | M | |
 
 ### Output Parameters
 
@@ -281,8 +325,33 @@ public void handleNotification(NotificationRequest request)
 ### Function Declaration
 
 ```java
-public Map<String, Object> generateCredentialOfferUri(String userId, String grantType)
+public Map<String, Object> generateCredentialOfferUri(
+    String userId,
+    String grantType,
+    String offerType,
+    String scheme,
+    String configurationId
+)
     throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException
+```
+
+<br>
+
+### 1.2.2 getCredentialIdentifier
+
+Returns the credential identifiers configured for a credential configuration ID.
+
+```java
+public List<String> getCredentialIdentifier(String credentialConfigurationId)
+```
+
+### 1.2.3 generateQrFromUri
+
+Generates QR image data from an existing URI.
+
+```java
+public Map<String, Object> generateQrFromUri(String uri)
+    throws IOException, WriterException
 ```
 
 <br>
@@ -303,7 +372,7 @@ public interface UserDataProvider {
 
 ```java
 public interface KeyDataProvider {
-    Map<String, Object> getKeyInfo(String userId, String credentialType);
+    IssuerKeyInfo getKeyInfo(String userId, String credentialType);
 }
 ```
 
@@ -313,14 +382,25 @@ public interface KeyDataProvider {
 ```java
 public interface ProtocolIssuer {
     boolean supports(String format);
-    Object issueCredential(Map<String, Object> claims, Map<String, Object> keyInfo) throws OID4VCIException;
+    Object issueCredential(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws OID4VCIException;
 }
 ```
 
-## 2.4 Store Interfaces
-- `CredentialOfferStore`: Temporarily stores generated Offer information.
-- `SessionStore`: Manages issuance sessions and deferred issuance information.
-- `CNonceStore`: Manages the list of valid c_nonces.
+## 2.4 CredentialConfigurationSource
+`Resolves credential configurations by configuration ID or credential identifier. YAML, DB, and composite implementations can be supplied.`
+
+```java
+public interface CredentialConfigurationSource {
+    Optional<CredentialConfigurationDefinition> findByConfigId(String configId);
+    Optional<CredentialConfigurationDefinition> findByIdentifier(String identifier);
+    List<CredentialConfigurationDefinition> findAll();
+}
+```
+
+## 2.5 Store Interfaces
+- `CredentialOfferStore`: Saves and consumes `PreAuthorizeResponse` values by request ID.
+- `SessionStore`: Saves and consumes issuer state, pre-authorized codes, and deferred requests.
+- `CNonceStore`: Saves, checks, and removes valid c_nonce values.
 
 <br>
 
@@ -350,8 +430,7 @@ public interface ProtocolIssuer {
 | Property | Type | Description |
 |----------|------|-------------|
 | credentials | List\<Credential\> | List of issued credentials |
-| c_nonce | String | Nonce to be used in the next request (Optional) |
-| c_nonce_expires_in | Integer | Expiration time of the Nonce (Optional) |
+| notification_id | String | Identifier used for a subsequent notification |
 
 ## 3.4 IssuerMetadataResponse
 `Metadata response data defining the Issuer's information.`
@@ -367,9 +446,10 @@ public interface ProtocolIssuer {
 
 | Property | Type | Description |
 |----------|------|-------------|
-| pre-authorized_code | String | Pre-authorized code |
-| user_pin_required | boolean | Whether a PIN code is required |
-| expires_in | int | Expiration time in seconds |
+| preAuthorizedCode | String | Pre-authorized code returned by the Authorization Server |
+| expiresIn | int | Expiration time in seconds |
+| userPin | String | Transaction code supplied to the user, when required |
+| configurationId | String | Credential configuration associated with the offer |
 
 ## 3.6 DeferredIssuanceResponse
 `Response returned when credential issuance is deferred.`

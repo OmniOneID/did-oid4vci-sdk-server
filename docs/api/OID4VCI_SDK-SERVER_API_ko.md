@@ -17,12 +17,13 @@ OID4VCI SDK Server API
 
 - 주제: OID4VCI SDK Server API
 - 작성: 김상준
-- 일자: 2026-02-02
-- 버전: v1.0.0
+- 일자: 2026-06-19
+- 버전: v1.1.0
 
 | 버전   | 일자       | 변경 내용                 |
 | ------ | ---------- | -------------------------|
 | v1.0.0 | 2026-02-02 | 초기 작성                 |
+| v1.1.0 | 2026-06-19 | SDK 소스 기준 공개 API, SPI 타입 및 데이터 모델 동기화 |
 
 
 <div style="page-break-after: always;"></div>
@@ -37,13 +38,17 @@ OID4VCI SDK Server API
         - [1.1.5 getIssuerMetadata](#115-getissuermetadata)
         - [1.1.6 handleNonce](#116-handlenonce)
         - [1.1.7 handleNotification](#117-handlenotification)
+        - [1.1.8 createCredentialOffer](#118-createcredentialoffer)
     - [1.2 IssuanceGatewayService](#12-issuancegatewayservice)
         - [1.2.1 generateCredentialOfferUri](#121-generatecredentialofferuri)
+        - [1.2.2 getCredentialIdentifier](#122-getcredentialidentifier)
+        - [1.2.3 generateQrFromUri](#123-generateqrfromuri)
 - [2. Interfaces (SPI)](#2-interfaces-spi)
     - [2.1 UserDataProvider](#21-userdataprovider)
     - [2.2 KeyDataProvider](#22-keydataprovider)
     - [2.3 ProtocolIssuer](#23-protocolissuer)
-    - [2.4 Store Interfaces](#24-store-interfaces)
+    - [2.4 CredentialConfigurationSource](#24-credentialconfigurationsource)
+    - [2.5 Store Interfaces](#25-store-interfaces)
 - [3. Data Classes](#3-data-classes)
     - [3.1 CredentialRequest](#31-credentialrequest)
     - [3.2 Proofs](#32-proofs)
@@ -63,7 +68,7 @@ OID4VCI SDK Server API
 ### 주요 기능
 - Credential Offer 생성 및 관리 (Pre-Authorized & Authorization Code Flow)
 - 자격증명 발급 요청 처리 및 Proof 검증
-- 지연 발급(Deferred Issuance) 지원
+- 지연 발급 DTO 및 Store 계약 제공(현재 서비스 구현은 즉시 발급)
 - Issuer Metadata 제공 및 동적 엔드포인트 관리
 - 다양한 VC 포맷(SD-JWT, OpenDID VC 등) 발급 지원
 
@@ -92,6 +97,7 @@ OID4VCI SDK Server API
 |-----------|------|-------------|---------|---------|
 | requestId | String | 요청 식별자 ('p' 시작: Pre-Auth, 'a' 시작: Auth Code) | M | |
 | request | CredentialOfferRequest | Offer 요청 정보 | M | |
+| configurationId | String | Offer에 포함할 Credential Configuration ID | M | |
 
 ### Output Parameters
 
@@ -102,7 +108,11 @@ OID4VCI SDK Server API
 ### Function Declaration
 
 ```java
-public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request) throws OID4VCIException
+public CredentialOfferResponse processCredentialOffer(
+    String requestId,
+    CredentialOfferRequest request,
+    String configurationId
+) throws OID4VCIException
 ```
 
 <br>
@@ -123,12 +133,22 @@ public CredentialOfferResponse processCredentialOffer(String requestId, Credenti
 | Parameter | Type | Description | **M/O** | **비고** |
 |-----------|------|-------------|---------|---------|
 | userId | String | 사용자 식별자 | M | |
+| configurationId | String | Offer에 포함할 Credential Configuration ID | M | |
 
 ### Output Parameters
 
 | Type | Description | **M/O** | **비고** |
 |------|-------------|---------|---------|
 | TestCredentialOfferResponse | 테스트용 Offer 정보 및 PIN 코드 | M | |
+
+### Function Declaration
+
+```java
+public TestCredentialOfferResponse createTestCredentialOffer(
+    String userId,
+    String configurationId
+) throws OID4VCIException
+```
 
 <br>
 
@@ -253,6 +273,27 @@ public void handleNotification(NotificationRequest request)
 
 <br>
 
+### 1.1.8 createCredentialOffer
+
+Pre-Authorized 또는 Authorization Code Flow의 Offer를 생성합니다. Authorization Code 전용 Overload는 다른 Grant Type을 거부합니다.
+
+```java
+public CredentialOfferResponse createCredentialOffer(
+    CredentialOfferRequest request,
+    PreAuthorizeResponse preAuthorizeResponse,
+    String grantType,
+    String configurationId
+) throws OID4VCIException
+
+public CredentialOfferResponse createCredentialOffer(
+    CredentialOfferRequest request,
+    String grantType,
+    String configurationId
+) throws OID4VCIException
+```
+
+<br>
+
 ## 1.2 IssuanceGatewayService
 
 ### 1.2.1 generateCredentialOfferUri
@@ -272,6 +313,9 @@ public void handleNotification(NotificationRequest request)
 |-----------|------|-------------|---------|---------|
 | userId | String | 사용자 식별자 | M | |
 | grantType | String | 권한 부여 방식 (pre-authorized_code 등) | M | |
+| offerType | String | `value`이면 Offer를 내장하고, 그 외에는 `credential_offer_uri` 사용 | M | |
+| scheme | String | URI Scheme. 비어 있으면 `openid-credential-offer://` 사용 | O | |
+| configurationId | String | Offer에 포함할 Credential Configuration ID | M | |
 
 ### Output Parameters
 
@@ -282,8 +326,33 @@ public void handleNotification(NotificationRequest request)
 ### Function Declaration
 
 ```java
-public Map<String, Object> generateCredentialOfferUri(String userId, String grantType)
+public Map<String, Object> generateCredentialOfferUri(
+    String userId,
+    String grantType,
+    String offerType,
+    String scheme,
+    String configurationId
+)
     throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException
+```
+
+<br>
+
+### 1.2.2 getCredentialIdentifier
+
+Credential Configuration ID에 설정된 Credential Identifier 목록을 반환합니다.
+
+```java
+public List<String> getCredentialIdentifier(String credentialConfigurationId)
+```
+
+### 1.2.3 generateQrFromUri
+
+기존 URI로 QR 이미지 데이터를 생성합니다.
+
+```java
+public Map<String, Object> generateQrFromUri(String uri)
+    throws IOException, WriterException
 ```
 
 <br>
@@ -304,7 +373,7 @@ public interface UserDataProvider {
 
 ```java
 public interface KeyDataProvider {
-    Map<String, Object> getKeyInfo(String userId, String credentialType);
+    IssuerKeyInfo getKeyInfo(String userId, String credentialType);
 }
 ```
 
@@ -314,14 +383,25 @@ public interface KeyDataProvider {
 ```java
 public interface ProtocolIssuer {
     boolean supports(String format);
-    Object issueCredential(Map<String, Object> claims, Map<String, Object> keyInfo) throws OID4VCIException;
+    Object issueCredential(Map<String, Object> claims, IssuerKeyInfo keyInfo) throws OID4VCIException;
 }
 ```
 
-## 2.4 Store Interfaces
-- `CredentialOfferStore`: 생성된 Offer 정보를 일시적으로 저장합니다.
-- `SessionStore`: 발급 세션 및 지연 발급 정보를 관리합니다.
-- `CNonceStore`: 유효한 c_nonce 목록을 관리합니다.
+## 2.4 CredentialConfigurationSource
+`Configuration ID 또는 Credential Identifier로 Credential Configuration을 조회합니다. YAML, DB 및 Composite 구현체를 제공할 수 있습니다.`
+
+```java
+public interface CredentialConfigurationSource {
+    Optional<CredentialConfigurationDefinition> findByConfigId(String configId);
+    Optional<CredentialConfigurationDefinition> findByIdentifier(String identifier);
+    List<CredentialConfigurationDefinition> findAll();
+}
+```
+
+## 2.5 Store Interfaces
+- `CredentialOfferStore`: Request ID별 `PreAuthorizeResponse`를 저장하고 소비합니다.
+- `SessionStore`: Issuer State, Pre-Authorized Code 및 지연 발급 요청을 저장하고 소비합니다.
+- `CNonceStore`: 유효한 c_nonce를 저장, 확인 및 제거합니다.
 
 <br>
 
@@ -351,8 +431,7 @@ public interface ProtocolIssuer {
 | Property | Type | Description |
 |----------|------|-------------|
 | credentials | List\<Credential\> | 발급된 자격증명 목록 |
-| c_nonce | String | 다음 요청 시 사용할 Nonce (Optional) |
-| c_nonce_expires_in | Integer | Nonce 만료 시간 (Optional) |
+| notification_id | String | 후속 Notification에서 사용할 식별자 |
 
 ## 3.4 IssuerMetadataResponse
 `발급자의 정보를 정의하는 메타데이터 응답 데이터입니다.`
@@ -368,9 +447,10 @@ public interface ProtocolIssuer {
 
 | Property | Type | Description |
 |----------|------|-------------|
-| pre-authorized_code | String | 사전 인가 코드 |
-| user_pin_required | boolean | PIN 코드 필요 여부 |
-| expires_in | int | 만료 시간 |
+| preAuthorizedCode | String | Authorization Server가 반환한 사전 인가 코드 |
+| expiresIn | int | 만료 시간(초) |
+| userPin | String | 필요한 경우 사용자에게 제공되는 Transaction Code |
+| configurationId | String | Offer와 연결된 Credential Configuration ID |
 
 ## 3.6 DeferredIssuanceResponse
 `자격증명 발급이 지연될 때 반환되는 응답 데이터입니다.`

@@ -406,10 +406,13 @@ public class CredentialIssuanceController {
 
     // Dynamic mapping target (no URL annotation)
     // When using PathVariable
-    public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String request_id) throws OID4VCIException {
+    public CredentialOfferResponse getCredentialOffer(
+            @PathVariable("request_id") String requestId,
+            @PathVariable("configuration_id") String configurationId) throws OID4VCIException {
         CredentialOfferRequest request = new CredentialOfferRequest();
         request.setUserId("test");
-        CredentialOfferResponse response = credentialService.processCredentialOffer(request_id, request);
+        CredentialOfferResponse response = credentialService.processCredentialOffer(
+                requestId, request, configurationId);
         return response;
     }
 
@@ -798,9 +801,8 @@ public class IssuanceGatewayController {
     // 1. Enter issuance page (return View)
     @GetMapping("/oid4vci/test")
     public String issue(Model model) {
-        // Custom view name: "issue" (src/main/resources/templates/issue.html)
-        // To use the SDK default view, this file should not exist at that path, or follow the SDK settings
-        return "issue"; 
+        // src/main/resources/templates/issue_credential.html
+        return "issue_credential";
     }
 
     // 2. QR data generation API
@@ -809,10 +811,14 @@ public class IssuanceGatewayController {
     public ResponseEntity<Map<String, Object>> generateQrData(@RequestBody Map<String, String> data) {
         String userId = data.get("userId");
         String grantType = data.get("grantType");
+        String offerType = data.get("offerType");
+        String scheme = data.get("scheme");
+        String configurationId = data.get("credentialConfigurationId");
 
         try {
             // Generate Credential Offer URI
-            Map<String, Object> response = issuanceGatewayService.generateCredentialOfferUri(userId, grantType);
+            Map<String, Object> response = issuanceGatewayService.generateCredentialOfferUri(
+                    userId, grantType, offerType, scheme, configurationId);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Error generating QR data", e);
@@ -823,8 +829,8 @@ public class IssuanceGatewayController {
 }
 ```
 
-### 7.2 View Template (`issue.html`)
-If you create an `issue.html` file under `src/main/resources/templates/` in the application server, that file will be rendered instead of the SDK's default page.
+### 7.2 View Template (`issue_credential.html`)
+Create `issue_credential.html` under `src/main/resources/templates/`. The example server already includes this template and returns the matching `issue_credential` view name.
 
 ```html
 <!DOCTYPE html>
@@ -881,4 +887,3 @@ issuer:
       type: composite
       priority: db-first
 ```
-

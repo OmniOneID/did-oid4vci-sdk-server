@@ -45,12 +45,13 @@ public class CredentialIssuanceController {
         this.credentialService = credentialService;
     }
 
-    public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String request_id) throws OID4VCIException {
+    public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String request_id,
+                                                      @PathVariable("configuration_id") String configurationId) throws OID4VCIException {
         CredentialOfferRequest request = new CredentialOfferRequest();
         request.setUserId("test");
 
         log.info("Retrieving authorization request for request_id: {}", request_id);
-        CredentialOfferResponse response = credentialService.processCredentialOffer(request_id, request);
+        CredentialOfferResponse response = credentialService.processCredentialOffer(request_id, request, configurationId);
         log.info("createCredentialOffer response : {}", new Gson().toJson(response));
 
         return response;
@@ -85,7 +86,7 @@ public class CredentialIssuanceController {
     @ResponseBody
     public TestCredentialOfferResponse getCredentialOfferForTest() throws OID4VCIException {
         log.info("createCredentialOfferForTest request");
-        TestCredentialOfferResponse testResponse = credentialService.createTestCredentialOffer("test");
+        TestCredentialOfferResponse testResponse = credentialService.createTestCredentialOffer("test", "mdoc");
         log.info("createCredentialOfferForTest response : {}", new Gson().toJson(testResponse));
         return testResponse;
     }

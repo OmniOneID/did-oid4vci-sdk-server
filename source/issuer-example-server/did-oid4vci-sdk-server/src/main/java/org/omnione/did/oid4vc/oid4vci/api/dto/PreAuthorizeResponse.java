@@ -25,4 +25,5 @@ public class PreAuthorizeResponse {
     private String preAuthorizedCode;
     private int expiresIn;
     private String userPin;
+    private String configurationId;
 }

@@ -69,7 +69,7 @@ public class IssuanceGatewayService {
         this.objectMapper = objectMapper;
     }
 
-    public Map<String, Object> generateCredentialOfferUri(String userId, String grantType, String offerType, String scheme)
+    public Map<String, Object> generateCredentialOfferUri(String userId, String grantType, String offerType, String scheme, String configurationId)
             throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException {
 
         String requestId = generateOfferId(userId, grantType);
@@ -87,6 +87,7 @@ public class IssuanceGatewayService {
                     throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_OFFER_GENERATE_FAILED,
                             "Failed to get pre-authorized code. The response from the Authorization Server was null.");
                 }
+                preAuthorizeResponse.setConfigurationId(configurationId);
                 credentialOfferStore.save(requestId, preAuthorizeResponse);
                 response.put("txCode", preAuthorizeResponse.getUserPin());
             } catch (FeignException e) {
@@ -110,12 +111,12 @@ public class IssuanceGatewayService {
             CredentialOfferRequest offerRequest = new CredentialOfferRequest();
             offerRequest.setUserId(userId);
             // Strictly follow the selected grantType
-            CredentialOfferResponse offerResponse = credentialService.createCredentialOffer(offerRequest, preAuthorizeResponse, grantType);
+            CredentialOfferResponse offerResponse = credentialService.createCredentialOffer(offerRequest, preAuthorizeResponse, grantType, configurationId);
             String offerJson = objectMapper.writeValueAsString(offerResponse);
             authUrl = scheme + "credential_offer?credential_offer=" + URLEncoder.encode(offerJson, StandardCharsets.UTF_8);
         } else {
             String requestUri = issuerBaseUrl + "/credential-offer/" + requestId;
-            authUrl = scheme + "?credential_offer_uri=" + requestUri;
+            authUrl = scheme + "?credential_offer_uri=" + requestUri + "/" + configurationId;
         }
 
         QrImageData qrImageData = makeQrImage(authUrl);

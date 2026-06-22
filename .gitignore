@@ -2,6 +2,16 @@
 *.iml
 *.log
 
+.gradle/
+build/
+.idea/
+.vscode/
+
+**/**/.gradle/
+**/**/build/
+**/**/.idea/
+**/**/.vscode/
+
 **/.gradle/
 **/build/
 **/.idea/

@@ -107,7 +107,7 @@ public class CredentialService {
         this.cNonceStore = cNonceStore;
     }
 
-    public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request) throws OID4VCIException {
+    public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request, String configurationId) throws OID4VCIException {
         CredentialOfferResponse response = new CredentialOfferResponse();
         if (requestId.startsWith("p")) {
             PreAuthorizeResponse storedPreAuthorizeResponse = credentialOfferStore.consume(requestId);
@@ -117,20 +117,20 @@ public class CredentialService {
             }
             logger.info("Retrieved from session: requestId={}, preAuthorizedCode={}", requestId,
                     storedPreAuthorizeResponse.getPreAuthorizedCode());
-            response = createCredentialOffer(request, storedPreAuthorizeResponse, Constants.PRE_AUTHORIZED_CODE_TYPE);
+            response = createCredentialOffer(request, storedPreAuthorizeResponse, Constants.PRE_AUTHORIZED_CODE_TYPE, configurationId);
         } else if (requestId.startsWith("a")) {
-            response = createCredentialOffer(request, Constants.AUTHORIZATION_CODE_TYPE);
+            response = createCredentialOffer(request, Constants.AUTHORIZATION_CODE_TYPE, configurationId);
         }
         return response;
     }
 
-    public TestCredentialOfferResponse createTestCredentialOffer(String userId) throws OID4VCIException {
+    public TestCredentialOfferResponse createTestCredentialOffer(String userId, String configurationId) throws OID4VCIException {
         logger.info("createCredentialOfferForTest request");
         PreAuthorizeResponse preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode(userId);
         CredentialOfferRequest request = new CredentialOfferRequest();
         request.setUserId(userId);
         CredentialOfferResponse response = createCredentialOffer(request, preAuthorizeResponse,
-                Constants.PRE_AUTHORIZED_CODE_TYPE);
+                Constants.PRE_AUTHORIZED_CODE_TYPE, configurationId);
         TestCredentialOfferResponse testResponse = new TestCredentialOfferResponse();
         testResponse.setCredentialIssuer(response.getCredentialIssuer());
         testResponse.setGrants(response.getGrants());
@@ -142,7 +142,9 @@ public class CredentialService {
     }
 
     public CredentialOfferResponse createCredentialOffer(CredentialOfferRequest request,
-                                                         PreAuthorizeResponse preAuthorizeResponse, String grantType) throws OID4VCIException {
+                                                         PreAuthorizeResponse preAuthorizeResponse,
+                                                         String grantType,
+                                                         String configurationIds) throws OID4VCIException {
         GrantsDto grantsDto = new GrantsDto();
 
         // Add Authorization Code Flow if requested
@@ -180,25 +182,29 @@ public class CredentialService {
 
         CredentialOfferResponse response = new CredentialOfferResponse();
         response.setCredentialIssuer(getIssuerMetadata().getCredentialIssuer());
-        response.setCredentialConfigurationIds(getConfigurationIds());
+        response.setCredentialConfigurationIds(getConfigurationIds(configurationIds));
 
         response.setGrants(grantsDto);
         return response;
     }
 
-    public CredentialOfferResponse createCredentialOffer(CredentialOfferRequest request, String grantType) throws OID4VCIException {
+    public CredentialOfferResponse createCredentialOffer(CredentialOfferRequest request, String grantType, String configurationId) throws OID4VCIException {
         if (!grantType.equals(Constants.AUTHORIZATION_CODE_TYPE)) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_GENERAL_INVALID_PARAMETER, "This method is only for authorization_code grant type");
         }
-        return createCredentialOffer(request, null, grantType);
+        return createCredentialOffer(request, null, grantType, configurationId);
     }
 
-    private Set<String> getConfigurationIds() throws OID4VCIException {
+    private Set<String> getConfigurationIds(String configurationId) throws OID4VCIException {
         IssuerMetadataResponse metadata = getIssuerMetadata();
         Map<String, Object> configurationsSupported = metadata.getCredentialConfigurationsSupported();
         
         if (configurationsSupported == null || configurationsSupported.isEmpty()) {
             return Collections.emptySet();
+        }
+
+        if (configurationId != null || !configurationId.isEmpty()) {
+            return Set.of(configurationId);
         }
 
         return configurationsSupported.keySet();

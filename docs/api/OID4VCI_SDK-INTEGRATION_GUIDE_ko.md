@@ -406,10 +406,13 @@ public class CredentialIssuanceController {
 
     // 동적 매핑 대상 (URL 어노테이션 없음)
     // PathVariable을 사용하는 경우
-    public CredentialOfferResponse getCredentialOffer(@PathVariable("request_id") String request_id) throws OID4VCIException {
+    public CredentialOfferResponse getCredentialOffer(
+            @PathVariable("request_id") String requestId,
+            @PathVariable("configuration_id") String configurationId) throws OID4VCIException {
         CredentialOfferRequest request = new CredentialOfferRequest();
         request.setUserId("test");
-        CredentialOfferResponse response = credentialService.processCredentialOffer(request_id, request);
+        CredentialOfferResponse response = credentialService.processCredentialOffer(
+                requestId, request, configurationId);
         return response;
     }
 
@@ -798,9 +801,8 @@ public class IssuanceGatewayController {
     // 1. 발급 페이지 진입 (View 반환)
     @GetMapping("/oid4vci/test")
     public String issue(Model model) {
-        // 커스텀 뷰 이름: "issue" (src/main/resources/templates/issue.html)
-        // SDK 기본 뷰를 원하면 해당 경로에 파일이 없어야 하거나 SDK 설정 따름
-        return "issue"; 
+        // src/main/resources/templates/issue_credential.html
+        return "issue_credential";
     }
 
     // 2. QR 데이터 생성 API
@@ -809,10 +811,14 @@ public class IssuanceGatewayController {
     public ResponseEntity<Map<String, Object>> generateQrData(@RequestBody Map<String, String> data) {
         String userId = data.get("userId");
         String grantType = data.get("grantType");
+        String offerType = data.get("offerType");
+        String scheme = data.get("scheme");
+        String configurationId = data.get("credentialConfigurationId");
 
         try {
             // Credential Offer URI 생성
-            Map<String, Object> response = issuanceGatewayService.generateCredentialOfferUri(userId, grantType);
+            Map<String, Object> response = issuanceGatewayService.generateCredentialOfferUri(
+                    userId, grantType, offerType, scheme, configurationId);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Error generating QR data", e);
@@ -823,8 +829,8 @@ public class IssuanceGatewayController {
 }
 ```
 
-### 7.2 View 템플릿 (`issue.html`)
-응용 서버의 `src/main/resources/templates/` 경로에 `issue.html` 파일을 생성하면, SDK의 기본 페이지 대신 이 파일이 렌더링됩니다.
+### 7.2 View 템플릿 (`issue_credential.html`)
+`src/main/resources/templates/` 경로에 `issue_credential.html`을 생성합니다. 예제 서버에도 이 템플릿이 포함되어 있으며 컨트롤러는 동일한 `issue_credential` 뷰 이름을 반환합니다.
 
 ```html
 <!DOCTYPE html>
@@ -881,4 +887,3 @@ issuer:
       type: composite
       priority: db-first
 ```
-
