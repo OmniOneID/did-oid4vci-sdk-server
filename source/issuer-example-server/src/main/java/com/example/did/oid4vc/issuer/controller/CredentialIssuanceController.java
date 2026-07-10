@@ -17,7 +17,6 @@
 package com.example.did.oid4vc.issuer.controller;
 
 import org.omnione.did.oid4vc.oid4vci.dto.credential.CredentialRequest;
-import org.omnione.did.oid4vc.oid4vci.dto.credential.CredentialResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.credential.DeferredCredentialRequest;
 import org.omnione.did.oid4vc.oid4vci.dto.credential.DeferredIssuanceResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.credentialoffer.CredentialOfferRequest;
@@ -69,7 +68,7 @@ public class CredentialIssuanceController {
         }
     }
 
-    public CredentialResponse getDeferredCredential(@RequestBody DeferredCredentialRequest request,
+    public Object getDeferredCredential(@RequestBody DeferredCredentialRequest request,
             @AuthenticationPrincipal Jwt accessToken) throws OID4VCIException {
         return credentialService.getDeferredCredential(request.getTransactionId(), accessToken);
     }

@@ -16,6 +16,7 @@
 
 package org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.grant;
 
+import lombok.extern.slf4j.Slf4j;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.AuthorizationDetailsService;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.dto.PreAuthorizedCode;
 import org.omnione.did.oid4vc.authorization.authorization.oid4vci.preauthorized.service.PreAuthorizationService;
@@ -36,6 +37,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 
 import java.util.*;
 
+@Slf4j
 public class PreAuthorizedCodeGrantAuthenticationProvider implements AuthenticationProvider {
 
     private final OAuth2AuthorizationService authorizationService;
@@ -64,14 +66,26 @@ public class PreAuthorizedCodeGrantAuthenticationProvider implements Authenticat
 
         String code = preAuthorizedCodeGrantAuthentication.getPreAuthorizedCode();
         PreAuthorizedCode preAuthorizedCode = preAuthorizationService.findByCode(code)
-                .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "Pre-authorized code not found.", null)));
+                .orElseThrow(() -> {
+                    log.warn("Pre-authorized code token request failed: code not found or expired. code={}", code);
+                    return new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "Pre-authorized code not found.", null));
+                });
 
-        if (preAuthorizedCode.isConsumed() || preAuthorizedCode.isExpired()) {
+        if (preAuthorizedCode.isConsumed()) {
+            log.warn("Pre-authorized code token request failed: code already consumed. code={}, userId={}, clientId={}",
+                    code, preAuthorizedCode.getUserId(), registeredClient.getClientId());
+            throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "Pre-authorized code is invalid or expired.", null));
+        }
+        if (preAuthorizedCode.isExpired()) {
+            log.warn("Pre-authorized code token request failed: code expired. code={}, userId={}, clientId={}, expiresAt={}",
+                    code, preAuthorizedCode.getUserId(), registeredClient.getClientId(), preAuthorizedCode.getExpiresAt());
             throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "Pre-authorized code is invalid or expired.", null));
         }
 
         String txCode = preAuthorizedCodeGrantAuthentication.getTxCode();
         if (preAuthorizedCode.getUserPin() != null && !Objects.equals(preAuthorizedCode.getUserPin(), txCode)) {
+            log.warn("Pre-authorized code token request failed: tx_code mismatch. code={}, userId={}, clientId={}, txCodeProvided={}",
+                    code, preAuthorizedCode.getUserId(), registeredClient.getClientId(), txCode != null);
             throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "Invalid transaction code.", null));
         }
 

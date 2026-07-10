@@ -35,10 +35,19 @@ import org.omnione.did.oid4vc.oid4vci.service.store.CredentialOfferStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.SessionStore;
 import org.omnione.did.oid4vc.oid4vci.util.Constants;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.EncryptionMethod;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWEAlgorithm;
+import com.nimbusds.jose.JWEHeader;
+import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSVerifier;
+import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.ECDHEncrypter;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.SignedJWT;
 import org.omnione.did.oid4vc.oid4vci.util.VerifyUtil;
 import org.slf4j.Logger;
@@ -241,7 +250,7 @@ public class CredentialService {
         }
     }
 
-    public CredentialResponse getDeferredCredential(String transactionId, Jwt accessToken) throws OID4VCIException {
+    public Object getDeferredCredential(String transactionId, Jwt accessToken) throws OID4VCIException {
         CredentialRequest request = sessionStore.consumeDeferredCredentialRequest(transactionId);
         if (request == null) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_DEFERRED_TRANSACTION_NOT_FOUND, "Invalid transaction_id");
@@ -264,7 +273,7 @@ public class CredentialService {
         // todo: Figure out how to handle this
     }
 
-    private CredentialResponse issueImmediateCredential(CredentialRequest request, Jwt accessToken) throws OID4VCIException {
+    private Object issueImmediateCredential(CredentialRequest request, Jwt accessToken) throws OID4VCIException {
         // todo: Clarify if using credential_configuration_id or credentialIdentifier.
         try {
             final String credentialConfigurationId = request.getCredentialConfigurationId();
@@ -413,11 +422,133 @@ public class CredentialService {
 
             response.setCredentials(credentialList);
 
-            return response;
+            return encryptCredentialResponseIfRequired(response, request.getCredentialResponseEncryption());
 
         } catch (ParseException e) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_PARSE_FAILED, "Failed to parse proof JWT", e);
         }
+    }
+
+    private Object encryptCredentialResponseIfRequired(CredentialResponse response,
+                                                       CredentialRequest.CredentialResponseEncryption requestEncryption)
+            throws OID4VCIException {
+        IssuerMetadataResponse.CredentialResponseEncryption issuerEncryption =
+                getIssuerMetadata().getCredentialResponseEncryption();
+
+        if (issuerEncryption == null || !issuerEncryption.isEncryptionRequired()) {
+            return response;
+        }
+
+        if (requestEncryption == null || requestEncryption.getJwk() == null || requestEncryption.getJwk().isEmpty()) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                    "credential_response_encryption.jwk is required by issuer metadata.");
+        }
+
+        String alg = resolveEncryptionAlgorithm(requestEncryption, issuerEncryption);
+        String enc = resolveEncryptionMethod(requestEncryption, issuerEncryption);
+
+        try {
+            String responseJson = objectMapper.writeValueAsString(response);
+            return encryptAsJwe(responseJson, requestEncryption.getJwk(), alg, enc);
+        } catch (IOException e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED,
+                    "Failed to serialize credential response for encryption.", e);
+        }
+    }
+
+    private String resolveEncryptionAlgorithm(CredentialRequest.CredentialResponseEncryption requestEncryption,
+                                              IssuerMetadataResponse.CredentialResponseEncryption issuerEncryption)
+            throws OID4VCIException {
+        Object jwkAlg = requestEncryption.getJwk().get("alg");
+        String requestedAlg = firstNonBlank(requestEncryption.getAlg(), jwkAlg instanceof String ? (String) jwkAlg : null);
+        List<String> supportedAlgorithms = issuerEncryption.getAlgValuesSupported();
+
+        if (requestedAlg == null) {
+            requestedAlg = chooseSupportedValue(supportedAlgorithms, List.of("ECDH-ES+A256KW", "ECDH-ES"));
+        }
+
+        if (!isSupported(requestedAlg, supportedAlgorithms)) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                    "Unsupported credential response encryption alg: " + requestedAlg);
+        }
+        if (!"ECDH-ES".equals(requestedAlg) && !"ECDH-ES+A256KW".equals(requestedAlg)) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                    "Only ECDH-ES and ECDH-ES+A256KW are supported for credential response encryption.");
+        }
+        return requestedAlg;
+    }
+
+    private String resolveEncryptionMethod(CredentialRequest.CredentialResponseEncryption requestEncryption,
+                                           IssuerMetadataResponse.CredentialResponseEncryption issuerEncryption)
+            throws OID4VCIException {
+        String requestedEnc = firstNonBlank(requestEncryption.getEnc(), "A256GCM");
+        List<String> supportedMethods = issuerEncryption.getEncValuesSupported();
+
+        if (!isSupported(requestedEnc, supportedMethods)) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                    "Unsupported credential response encryption enc: " + requestedEnc);
+        }
+        if (!"A256GCM".equals(requestedEnc)) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                    "Only A256GCM is supported for credential response encryption.");
+        }
+        return requestedEnc;
+    }
+
+    private String encryptAsJwe(String payload, Map<String, Object> recipientJwk, String alg, String enc)
+            throws OID4VCIException {
+        try {
+            JWK jwk = JWK.parse(recipientJwk);
+            if (!(jwk instanceof ECKey ecKey)) {
+                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                        "credential_response_encryption.jwk must be an EC public key.");
+            }
+
+            JWEAlgorithm jweAlgorithm = JWEAlgorithm.parse(alg);
+            EncryptionMethod encryptionMethod = EncryptionMethod.parse(enc);
+            JWEHeader.Builder headerBuilder = new JWEHeader.Builder(jweAlgorithm, encryptionMethod);
+
+            if (ecKey.getKeyID() != null && !ecKey.getKeyID().isBlank()) {
+                headerBuilder.keyID(ecKey.getKeyID());
+            }
+
+            JWEObject jweObject = new JWEObject(headerBuilder.build(), new Payload(payload));
+            jweObject.encrypt(new ECDHEncrypter(ecKey));
+            return jweObject.serialize();
+        } catch (ParseException e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_INVALID_REQUEST,
+                    "Invalid credential_response_encryption.jwk.", e);
+        } catch (JOSEException e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED,
+                    "Failed to encrypt credential response as JWE.", e);
+        }
+    }
+
+    private boolean isSupported(String requestedValue, List<String> supportedValues) {
+        return requestedValue != null
+                && (supportedValues == null || supportedValues.isEmpty() || supportedValues.contains(requestedValue));
+    }
+
+    private String chooseSupportedValue(List<String> supportedValues, List<String> preferredValues) {
+        if (supportedValues == null || supportedValues.isEmpty()) {
+            return preferredValues.get(0);
+        }
+        return preferredValues.stream()
+                .filter(supportedValues::contains)
+                .findFirst()
+                .orElse(supportedValues.get(0));
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private CredentialConfigurationDefinition resolveCredentialConfiguration(String credentialConfigurationId,

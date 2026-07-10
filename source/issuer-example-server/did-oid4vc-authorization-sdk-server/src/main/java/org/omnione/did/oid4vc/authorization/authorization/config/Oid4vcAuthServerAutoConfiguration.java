@@ -54,6 +54,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -95,6 +96,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @AutoConfiguration // @Configuration 대신 사용
 @EnableWebSecurity
@@ -139,6 +141,15 @@ public class Oid4vcAuthServerAutoConfiguration {
                                     String androidOpenidClientId = properties.getClients().getAndroidOpenid().getClientId();
                                     String iosClientId = properties.getClients().getIos().getClientId();
                                     String iosOpenidClientId = properties.getClients().getIosOpenid().getClientId();
+
+                                    if (isPreAuthorizedCodeTokenRequest(request)
+                                            && !StringUtils.hasText(clientId)
+                                            && !StringUtils.hasText(request.getHeader(HttpHeaders.AUTHORIZATION))) {
+                                        clientId = resolveDefaultNoneClientId(properties, registeredClientRepository);
+                                        if (StringUtils.hasText(clientId)) {
+                                            return new OAuth2ClientAuthenticationToken(clientId, ClientAuthenticationMethod.NONE, null, null);
+                                        }
+                                    }
 
                                     if ("urn:ietf:params:oauth:client-assertion-type:jwt-client-attestation".equals(clientAssertionType)) {
                                         if (!StringUtils.hasText(clientId)) {
@@ -232,6 +243,32 @@ public class Oid4vcAuthServerAutoConfiguration {
                 );
 
         return http.build();
+    }
+
+    private static boolean isPreAuthorizedCodeTokenRequest(HttpServletRequest request) {
+        return "/oauth2/token".equals(request.getRequestURI())
+                && PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE.getValue()
+                .equals(request.getParameter(OAuth2ParameterNames.GRANT_TYPE));
+    }
+
+    private static String resolveDefaultNoneClientId(
+            Oid4vcAuthServerProperties properties,
+            RegisteredClientRepository registeredClientRepository) {
+        return Stream.of(
+                        properties.getClients().getAndroid().getClientId(),
+                        properties.getClients().getIos().getClientId(),
+                        properties.getClients().getAndroidOpenid().getClientId(),
+                        properties.getClients().getIosOpenid().getClientId()
+                )
+                .filter(StringUtils::hasText)
+                .filter(clientId -> {
+                    RegisteredClient registeredClient = registeredClientRepository.findByClientId(clientId);
+                    return registeredClient != null
+                            && registeredClient.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.NONE)
+                            && registeredClient.getAuthorizationGrantTypes().contains(PreAuthorizedCodeGrantAuthenticationToken.PRE_AUTHORIZED_CODE);
+                })
+                .findFirst()
+                .orElse(null);
     }
 
     /**

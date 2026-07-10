@@ -1,9 +1,9 @@
 # 로컬 개발 환경용 설정 (IDE)
 issuer:
-  server-ip: photospheric-nondyspeptically-donny.ngrok-free.dev
+  server-ip: 10.48.17.128:8082
 #  server-ip: 10.48.17.124
   server-port: 8082
-  base-url: https://${issuer.server-ip}
+  base-url: http://${issuer.server-ip}
   data-dir: .
   metadata-file-path: metadata/issuer_meta_univ_ngrok.json
   root-ca-file-name: cert/rootCA.crt
@@ -21,7 +21,7 @@ issuer:
           - TEC
           - UCR
       VerifiableIdSD:
-        format: dc+sd-jwt
+        format: dc+sd-jwt-did
         identifiers:
           - NationalID
           - PID
@@ -32,7 +32,6 @@ issuer:
       mDoc:
         format: mso-mdoc
         identifiers:
-          - mDL
           - mDocPID
 
 clients:

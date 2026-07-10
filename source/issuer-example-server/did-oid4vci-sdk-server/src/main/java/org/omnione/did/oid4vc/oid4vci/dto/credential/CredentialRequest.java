@@ -20,6 +20,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.Map;
+
 @Getter
 @Setter
 public class CredentialRequest {
@@ -29,6 +31,22 @@ public class CredentialRequest {
     @JsonProperty("credential_identifier")
     private String credentialIdentifier;
 
+    @JsonProperty("credential_response_encryption")
+    private CredentialResponseEncryption credentialResponseEncryption;
+
     @JsonProperty("proofs")
     private Proofs proofs;
+
+    @Getter
+    @Setter
+    public static class CredentialResponseEncryption {
+        @JsonProperty("jwk")
+        private Map<String, Object> jwk;
+
+        @JsonProperty("alg")
+        private String alg;
+
+        @JsonProperty("enc")
+        private String enc;
+    }
 }

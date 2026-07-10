@@ -35,7 +35,6 @@ public class PreAuthorizationController {
         this.preAuthorizationService = preAuthorizationService;
     }
 
-    @PostMapping("/pre-authorize")
     public PreAuthorizedCodeResponse preAuthorize(@RequestBody Set<String> scopes, @RequestParam(required = false) String cNonce, @RequestParam(required = false) String userId) {
         PreAuthorizedCode preAuthorizedCode = preAuthorizationService.create(userId, scopes, cNonce);
         return new PreAuthorizedCodeResponse(

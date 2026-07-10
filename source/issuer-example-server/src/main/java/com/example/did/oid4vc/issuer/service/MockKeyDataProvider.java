@@ -55,8 +55,8 @@ public class MockKeyDataProvider implements KeyDataProvider {
             // todo : wallet path 수정해야함
             String walletFileName = issuerProperties.getWalletFileName();
             String walletPath = Paths.get(issuerProperties.getDataDir(), walletFileName).toString();
-            walletManager.connect(walletPath, "123456".toCharArray());
-//            walletManager.connect(walletProperty.getFilePath(), walletProperty.getPassword().toCharArray());
+//            walletManager.connect(walletPath, "omnioneopendid12!@".toCharArray());
+            walletManager.connect(walletProperty.getFilePath(), walletProperty.getPassword().toCharArray());
 
         } catch (WalletException e) {
             throw new RuntimeException(e);
