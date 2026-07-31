@@ -2,20 +2,21 @@
 *.iml
 *.log
 
+# Gradle generated files
 .gradle/
+**/.gradle/
 build/
+**/build/
+!**/gradle/wrapper/gradle-wrapper.jar
+
 .idea/
 .vscode/
 bin/
 out/
 
-**/**/.gradle/
-**/**/build/
 **/**/.idea/
 **/**/.vscode/
 
-**/.gradle/
-**/build/
 **/.idea/
 **/.vscode/
 **/bin/
