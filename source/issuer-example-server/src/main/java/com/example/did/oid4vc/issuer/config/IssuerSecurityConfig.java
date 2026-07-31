@@ -32,8 +32,12 @@ public class IssuerSecurityConfig {
     @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .securityMatcher("/credential/**", "/credential-offer/**", "/deferred_credential", "/nonce", "/notification", "/.well-known/**", "/qr-data/**", "/oid4vci/**", "/get-credential-identifier", "/metadata-page", "/api/metadata/**", "/claims-page", "/api/claims/**")
+                .securityMatcher("/credential/**", "/credential-offer/**", "/deferred_credential", "/nonce", "/notification", "/.well-known/**", "/qr-data/**", "/oid4vci/**", "/get-credential-identifier", "/metadata-page", "/api/metadata/**", "/claims-page", "/api/claims/**", "/status-lists/**", "/admin/credentials", "/admin/credentials/**", "/admin/status-lists/**", "/actuator/**")
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/admin/credentials", "/admin/credentials/**").hasAuthority("SCOPE_credential_admin")
+                        .requestMatchers("/admin/status-lists/**").hasAuthority("SCOPE_credential_admin")
+                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").hasAuthority("SCOPE_credential_admin")
                         .requestMatchers("/credential/**").authenticated()
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
