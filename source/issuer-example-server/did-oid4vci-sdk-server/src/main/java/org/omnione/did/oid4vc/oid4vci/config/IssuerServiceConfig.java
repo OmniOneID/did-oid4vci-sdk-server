@@ -19,13 +19,17 @@ package org.omnione.did.oid4vc.oid4vci.config;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
 import org.omnione.did.oid4vc.oid4vci.registry.AnnotationBasedGeneratorRegistry;
 import org.omnione.did.oid4vc.oid4vci.registry.GeneratorRegistry;
+import org.omnione.did.oid4vc.oid4vci.registry.StatusCredentialGeneratorRegistry;
 import org.omnione.did.oid4vc.oid4vci.spi.CredentialConfigurationSource;
+import org.omnione.did.oid4vc.oid4vci.spi.StatusCredentialGenerator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Clock;
 import java.util.List;
 
 /**
@@ -36,6 +40,12 @@ import java.util.List;
 @Configuration
 @EnableConfigurationProperties({IssuerSdkProperties.class, IssuerSdkSourceProperties.class})
 public class IssuerServiceConfig {
+
+    @Bean
+    @ConditionalOnMissingBean(Clock.class)
+    public Clock issuerSdkClock() {
+        return Clock.systemUTC();
+    }
 
     @Bean("yamlCredentialConfigurationSource")
     public CredentialConfigurationSource yamlCredentialConfigurationSource(IssuerSdkProperties properties) {
@@ -74,5 +84,11 @@ public class IssuerServiceConfig {
     @Bean
     public GeneratorRegistry generatorRegistry(List<VcGenerator> generators) {
         return new AnnotationBasedGeneratorRegistry(generators);
+    }
+
+    @Bean
+    public StatusCredentialGeneratorRegistry statusCredentialGeneratorRegistry(
+            List<StatusCredentialGenerator> generators) {
+        return new StatusCredentialGeneratorRegistry(generators);
     }
 }

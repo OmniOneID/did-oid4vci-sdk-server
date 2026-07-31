@@ -34,4 +34,13 @@ public interface OID4VCIErrorCodeInterface {
      * @return error message string
      */
     String getMsg();
+
+    /**
+     * Returns the HTTP status associated with the error code.
+     *
+     * @return HTTP status code
+     */
+    default int getHttpStatus() {
+        return 400;
+    }
 }

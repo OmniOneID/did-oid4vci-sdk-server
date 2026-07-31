@@ -67,6 +67,21 @@ public enum OID4VCIErrorCode implements OID4VCIErrorCodeInterface {
     ERR_CODE_STORE_LOAD_FAILED(ERR_CODE_STORE_BASE, "001", "Failed to load from store"),
     ERR_CODE_STORE_DELETE_FAILED(ERR_CODE_STORE_BASE, "002", "Failed to delete from store"),
 
+    // Status List (07)
+    ERR_CODE_STATUS_LIST_BASE(ERR_CODE_OID4VCI_BASE, "07", ""),
+    ERR_CODE_STATUS_LIST_NOT_FOUND(
+            ERR_CODE_STATUS_LIST_BASE, "000", "Status List not found", 404),
+    ERR_CODE_STATUS_LIST_UNAVAILABLE(
+            ERR_CODE_STATUS_LIST_BASE, "001", "No active Status List is available", 409),
+    ERR_CODE_STATUS_LIST_CREDENTIAL_NOT_FOUND(
+            ERR_CODE_STATUS_LIST_BASE, "002", "Credential issuance not found", 404),
+    ERR_CODE_STATUS_LIST_INVALID_TRANSITION(
+            ERR_CODE_STATUS_LIST_BASE, "003", "Invalid credential status transition"),
+    ERR_CODE_STATUS_LIST_INVALID_CONFIGURATION(
+            ERR_CODE_STATUS_LIST_BASE, "004", "Invalid Status List configuration"),
+    ERR_CODE_STATUS_LIST_CONFLICT(
+            ERR_CODE_STATUS_LIST_BASE, "005", "Status List operation conflict", 409),
+
     // General (99)
     ERR_CODE_GENERAL_BASE(ERR_CODE_OID4VCI_BASE, "99", ""),
     ERR_CODE_GENERAL_INVALID_PARAMETER(ERR_CODE_GENERAL_BASE, "000", "Invalid parameter"),
@@ -77,15 +92,24 @@ public enum OID4VCIErrorCode implements OID4VCIErrorCodeInterface {
 
     private final String code;
     private final String msg;
+    private final int httpStatus;
 
     OID4VCIErrorCode(String code, String msg) {
         this.code = code;
         this.msg = msg;
+        this.httpStatus = 400;
     }
 
     OID4VCIErrorCode(OID4VCIErrorCode baseCode, String subCode, String msg) {
         this.code = baseCode.getCode() + subCode;
         this.msg = msg;
+        this.httpStatus = 400;
+    }
+
+    OID4VCIErrorCode(OID4VCIErrorCode baseCode, String subCode, String msg, int httpStatus) {
+        this.code = baseCode.getCode() + subCode;
+        this.msg = msg;
+        this.httpStatus = httpStatus;
     }
 
     @Override
@@ -96,6 +120,11 @@ public enum OID4VCIErrorCode implements OID4VCIErrorCodeInterface {
     @Override
     public String getMsg() {
         return msg;
+    }
+
+    @Override
+    public int getHttpStatus() {
+        return httpStatus;
     }
 
     /**

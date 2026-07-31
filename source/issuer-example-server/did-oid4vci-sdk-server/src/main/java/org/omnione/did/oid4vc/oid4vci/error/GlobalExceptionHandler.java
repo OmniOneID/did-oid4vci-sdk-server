@@ -34,13 +34,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(OID4VCIException.class)
     public ResponseEntity<ErrorResponse> handleOID4VCIException(OID4VCIException ex, WebRequest request) {
         logger.error("OID4VCIException: code={}, message={}, reason={}", ex.getErrorCode(), ex.getErrorMsg(), ex.getErrorReason());
+        HttpStatus status = HttpStatus.resolve(ex.getHttpStatus());
+        if (status == null) {
+            status = HttpStatus.BAD_REQUEST;
+        }
         ErrorResponse errorResponse = new ErrorResponse(
-                HttpStatus.BAD_REQUEST.value(),
+                status.value(),
                 ex.getErrorCode(),
                 ex.getErrorMsg() + (ex.getErrorReason() != null ? " (" + ex.getErrorReason() + ")" : ""),
                 request.getDescription(false).replace("uri=", "")
         );
-        return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
+        return new ResponseEntity<>(errorResponse, status);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

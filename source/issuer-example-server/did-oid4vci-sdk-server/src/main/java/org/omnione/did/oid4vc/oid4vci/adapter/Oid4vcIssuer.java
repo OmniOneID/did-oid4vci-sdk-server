@@ -21,6 +21,8 @@ import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
+import org.omnione.did.oid4vc.oid4vci.registry.StatusCredentialGeneratorRegistry;
+import org.omnione.did.oid4vc.oid4vci.spi.CredentialStatusAllocation;
 import org.omnione.did.oid4vc.oid4vci.spi.ProtocolIssuer;
 
 import java.util.Map;
@@ -35,10 +37,22 @@ public class Oid4vcIssuer implements ProtocolIssuer {
 
     private final VcGenerator generator;
     private final Set<String> supportedFormats;
+    private final String format;
+    private final StatusCredentialGeneratorRegistry statusGeneratorRegistry;
 
     public Oid4vcIssuer(VcGenerator generator, Set<String> supportedFormats) {
+        this(null, generator, supportedFormats, null);
+    }
+
+    public Oid4vcIssuer(
+            String format,
+            VcGenerator generator,
+            Set<String> supportedFormats,
+            StatusCredentialGeneratorRegistry statusGeneratorRegistry) {
+        this.format = format;
         this.generator = generator;
         this.supportedFormats = supportedFormats;
+        this.statusGeneratorRegistry = statusGeneratorRegistry;
     }
 
     @Override
@@ -55,5 +69,16 @@ public class Oid4vcIssuer implements ProtocolIssuer {
         } catch (FormatterException e) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED, e.getMessage(), e);
         }
+    }
+
+    public Object issueCredential(
+            Map<String, Object> claims,
+            IssuerKeyInfo keyInfo,
+            CredentialStatusAllocation allocation) throws OID4VCIException {
+        if (statusGeneratorRegistry == null || format == null) {
+            throw new IllegalStateException("Status-aware issuer is not configured");
+        }
+        return statusGeneratorRegistry.getByFormat(format)
+                .generate(format, generator, claims, keyInfo, allocation);
     }
 }

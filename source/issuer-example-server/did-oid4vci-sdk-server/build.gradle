@@ -10,9 +10,9 @@ version = '3.0.0'
 repositories {
     mavenCentral()
     google()
-    maven { url "https://repo.danubetech.com/repository/maven-public/" }
-    maven { url "https://maven.scijava.org/content/repositories/public/" }
-    maven { url "https://jitpack.io" }
+	    maven { url = "https://repo.danubetech.com/repository/maven-public/" }
+	    maven { url = "https://maven.scijava.org/content/repositories/public/" }
+	    maven { url = "https://jitpack.io" }
 }
 
 java {
@@ -52,6 +52,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-web-services'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+	implementation 'io.micrometer:micrometer-core'
 
 
     // Utilities
@@ -60,6 +61,8 @@ dependencies {
     compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	implementation 'com.upokecenter:cbor:4.5.2'
+	testImplementation 'com.github.cose-wg:COSE-JAVA:1.1.0'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -67,4 +70,8 @@ dependencyManagement {
 	imports {
 		mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
 	}
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
 }

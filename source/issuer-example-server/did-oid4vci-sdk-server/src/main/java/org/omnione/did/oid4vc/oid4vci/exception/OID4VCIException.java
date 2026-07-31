@@ -39,6 +39,11 @@ public class OID4VCIException extends Exception {
     protected final String errorReason;
 
     /**
+     * HTTP status managed by the error code.
+     */
+    protected final int httpStatus;
+
+    /**
      * Constructs an OID4VCIException with an error code enum.
      *
      * @param errorEnum the error code enum
@@ -48,6 +53,7 @@ public class OID4VCIException extends Exception {
         this.errorCode = errorEnum.getCode();
         this.errorMsg = errorEnum.getMsg();
         this.errorReason = null;
+        this.httpStatus = errorEnum.getHttpStatus();
     }
 
     /**
@@ -61,6 +67,7 @@ public class OID4VCIException extends Exception {
         this.errorCode = errorEnum.getCode();
         this.errorMsg = errorEnum.getMsg();
         this.errorReason = errorReason;
+        this.httpStatus = errorEnum.getHttpStatus();
     }
 
     /**
@@ -74,6 +81,7 @@ public class OID4VCIException extends Exception {
         this.errorCode = errorEnum.getCode();
         this.errorMsg = errorEnum.getMsg();
         this.errorReason = cause != null ? cause.getMessage() : null;
+        this.httpStatus = errorEnum.getHttpStatus();
     }
 
     /**
@@ -88,6 +96,7 @@ public class OID4VCIException extends Exception {
         this.errorCode = errorEnum.getCode();
         this.errorMsg = errorEnum.getMsg();
         this.errorReason = errorReason;
+        this.httpStatus = errorEnum.getHttpStatus();
     }
 
     /**
@@ -101,6 +110,7 @@ public class OID4VCIException extends Exception {
         this.errorCode = errorCode;
         this.errorMsg = errorMsg;
         this.errorReason = null;
+        this.httpStatus = 400;
     }
 
     /**
@@ -115,6 +125,7 @@ public class OID4VCIException extends Exception {
         this.errorCode = errorCode;
         this.errorMsg = errorMsg;
         this.errorReason = errorReason;
+        this.httpStatus = 400;
     }
 
     /**
@@ -142,6 +153,10 @@ public class OID4VCIException extends Exception {
      */
     public String getErrorReason() {
         return errorReason;
+    }
+
+    public int getHttpStatus() {
+        return httpStatus;
     }
 
     /**
