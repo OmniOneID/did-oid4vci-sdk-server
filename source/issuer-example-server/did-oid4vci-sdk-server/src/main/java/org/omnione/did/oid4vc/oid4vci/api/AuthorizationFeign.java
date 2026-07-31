@@ -29,6 +29,9 @@ import java.util.List;
 public interface AuthorizationFeign {
 
     @PostMapping("/pre-authorize")
-    PreAuthorizeResponse sendPreAuthorize(@RequestBody List<String> request, @RequestParam("userId") String userId);
+    PreAuthorizeResponse sendPreAuthorize(
+            @RequestBody List<String> request,
+            @RequestParam("userId") String userId,
+            @RequestParam("txCodeRequired") boolean txCodeRequired);
 
 }

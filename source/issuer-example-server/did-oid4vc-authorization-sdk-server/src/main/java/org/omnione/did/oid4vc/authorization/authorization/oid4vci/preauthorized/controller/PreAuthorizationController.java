@@ -34,9 +34,14 @@ public class PreAuthorizationController {
     public PreAuthorizationController(PreAuthorizationService preAuthorizationService) {
         this.preAuthorizationService = preAuthorizationService;
     }
-
-    public PreAuthorizedCodeResponse preAuthorize(@RequestBody Set<String> scopes, @RequestParam(required = false) String cNonce, @RequestParam(required = false) String userId) {
-        PreAuthorizedCode preAuthorizedCode = preAuthorizationService.create(userId, scopes, cNonce);
+    @PostMapping("/pre-authorize")
+    public PreAuthorizedCodeResponse preAuthorize(
+            @RequestBody Set<String> scopes,
+            @RequestParam(required = false) String cNonce,
+            @RequestParam(required = false) String userId,
+            @RequestParam(defaultValue = "true") boolean txCodeRequired) {
+        PreAuthorizedCode preAuthorizedCode =
+                preAuthorizationService.create(userId, scopes, cNonce, txCodeRequired);
         return new PreAuthorizedCodeResponse(
                 preAuthorizedCode.getValue(),
                 preAuthorizationService.getExpiresIn(),

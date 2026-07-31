@@ -71,7 +71,13 @@ public class IssuanceGatewayService {
 
     public Map<String, Object> generateCredentialOfferUri(String userId, String grantType, String offerType, String scheme, String configurationId)
             throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException {
+        return generateCredentialOfferUri(
+                userId, grantType, offerType, scheme, configurationId, true);
+    }
 
+    public Map<String, Object> generateCredentialOfferUri(String userId, String grantType,
+            String offerType, String scheme, String configurationId, boolean txCodeRequired)
+            throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException {
         String requestId = generateOfferId(userId, grantType);
         Map<String, Object> response = new HashMap<>();
         PreAuthorizeResponse preAuthorizeResponse = null;
@@ -80,7 +86,8 @@ public class IssuanceGatewayService {
         if ("pre-authorized_code".equals(grantType)) {
             // --- Pre-Authorized Code Flow ---
             try {
-                preAuthorizeResponse = credentialIssuerFeignService.getPreAuthorizedCode(userId);
+                preAuthorizeResponse =
+                        credentialIssuerFeignService.getPreAuthorizedCode(userId, txCodeRequired);
                 if (preAuthorizeResponse == null) {
                     log.error(
                             "Failed to get pre-authorized code. The response from the Authorization Server was null.");

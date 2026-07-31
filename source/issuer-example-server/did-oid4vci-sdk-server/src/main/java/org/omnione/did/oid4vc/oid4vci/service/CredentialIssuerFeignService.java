@@ -34,14 +34,18 @@ public class CredentialIssuerFeignService {
     private final AuthorizationFeign authorizationFeign;
 
     public PreAuthorizeResponse getPreAuthorizedCode(String userId) {
+        return getPreAuthorizedCode(userId, true);
+    }
+
+    public PreAuthorizeResponse getPreAuthorizedCode(String userId, boolean txCodeRequired) {
         // refresh token / client setting..
         List<String> degreeList = Collections.singletonList("UniversityDegree");
 
         try {
-            PreAuthorizeResponse response = authorizationFeign.sendPreAuthorize(degreeList, userId);
+            PreAuthorizeResponse response =
+                    authorizationFeign.sendPreAuthorize(degreeList, userId, txCodeRequired);
 
             log.info("Successfully received response from authorization server.");
-            log.info("code: {}, userPin: {}", response.getPreAuthorizedCode(), response.getUserPin());
 
             return response;
         } catch (FeignException e) {
