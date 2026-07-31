@@ -887,3 +887,41 @@ issuer:
       type: composite
       priority: db-first
 ```
+
+---
+
+## 9. Token Status List Integration
+
+The example server persists credential lifecycle and Token Status List data with
+JPA. Include `set.1/credential-status-list.xml` from the Liquibase master
+changelog and provide the SDK with a `CredentialStatusLifecycle` bean. When the
+bean is absent, SD-JWT and mdoc issuance continues without a status reference.
+
+The public protocol endpoint is:
+
+```http
+GET /status-lists/{listId}
+Accept: application/statuslist+jwt
+```
+
+It can be disabled with:
+
+```properties
+issuer.status-list.endpoint-enabled=false
+```
+
+Protect `/admin/credentials/**`, `/admin/status-lists/**`, and non-health
+Actuator endpoints with the `credential_admin` scope. Enable scheduling when
+using the expiration job:
+
+```java
+@EnableScheduling
+@SpringBootApplication
+public class IssuerApplication {
+}
+```
+
+The issuer automatically allocates and signs status references for
+`dc+sd-jwt*` and `mso-mdoc*` formats. State-changing administration should use
+the management endpoints rather than modifying list bits directly so that
+transition rules and audit history remain consistent.

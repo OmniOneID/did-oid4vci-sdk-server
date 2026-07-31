@@ -43,12 +43,14 @@ OID4VCI SDK Server API
         - [1.2.1 generateCredentialOfferUri](#121-generatecredentialofferuri)
         - [1.2.2 getCredentialIdentifier](#122-getcredentialidentifier)
         - [1.2.3 generateQrFromUri](#123-generateqrfromuri)
+    - [1.3 Status List and Management APIs](#13-status-list-and-management-apis)
 - [2. Interfaces (SPI)](#2-interfaces-spi)
     - [2.1 UserDataProvider](#21-userdataprovider)
     - [2.2 KeyDataProvider](#22-keydataprovider)
     - [2.3 ProtocolIssuer](#23-protocolissuer)
     - [2.4 CredentialConfigurationSource](#24-credentialconfigurationsource)
     - [2.5 Store Interfaces](#25-store-interfaces)
+    - [2.6 Credential Status SPI](#26-credential-status-spi)
 - [3. Data Classes](#3-data-classes)
     - [3.1 CredentialRequest](#31-credentialrequest)
     - [3.2 Proofs](#32-proofs)
@@ -70,6 +72,7 @@ This document defines the Server SDK API for implementing the **OpenID for Verif
 - Deferred issuance DTO and store contracts (the current service issues immediately)
 - Provision of Issuer Metadata and dynamic endpoint management
 - Support for various VC formats (SD-JWT, OpenDID VC, etc.)
+- Token Status List issuance for SD-JWT and mdoc, including lifecycle persistence and administration
 
 <br>
 
@@ -335,6 +338,10 @@ public Map<String, Object> generateCredentialOfferUri(
     throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException
 ```
 
+An overload adds `boolean txCodeRequired`. For a pre-authorized flow, `true`
+requests a transaction code from the Authorization Server and `false` creates
+an offer without one. The original overload defaults to `true`.
+
 <br>
 
 ### 1.2.2 getCredentialIdentifier
@@ -355,6 +362,27 @@ public Map<String, Object> generateQrFromUri(String uri)
 ```
 
 <br>
+
+## 1.3 Status List and Management APIs
+
+Token Status List support is enabled for `dc+sd-jwt*` and `mso-mdoc*`
+configurations when a `CredentialStatusLifecycle` implementation is registered.
+The SDK allocates an index before generation, embeds the status reference in the
+signed credential, and records either `ISSUED` or `FAILED`.
+
+| Method and path | Access | Description |
+|-----------------|--------|-------------|
+| `GET /status-lists/{listId}` | Public | Returns `application/statuslist+jwt` with public cache headers |
+| `GET /admin/credentials/{issuanceId}` | `SCOPE_credential_admin` | Gets one issuance |
+| `GET /admin/credentials?userId=...` | `SCOPE_credential_admin` | Lists a user's issuances |
+| `GET /admin/credentials/{issuanceId}/status-history` | `SCOPE_credential_admin` | Gets audit history |
+| `PUT /admin/credentials/{issuanceId}/status` | `SCOPE_credential_admin` | Changes status with a reason |
+| `POST /admin/status-lists/rotate` | `SCOPE_credential_admin` | Rotates a list signing key |
+| `POST /admin/status-lists/deactivate-expired` | `SCOPE_credential_admin` | Deactivates expired lists |
+
+The public endpoint can be disabled with
+`issuer.status-list.endpoint-enabled=false`. Status values are `VALID`,
+`INVALID`, `SUSPENDED`, and `RESERVED`.
 
 # 2. Interfaces (SPI)
 
@@ -401,6 +429,22 @@ public interface CredentialConfigurationSource {
 - `CredentialOfferStore`: Saves and consumes `PreAuthorizeResponse` values by request ID.
 - `SessionStore`: Saves and consumes issuer state, pre-authorized codes, and deferred requests.
 - `CNonceStore`: Saves, checks, and removes valid c_nonce values.
+
+## 2.6 Credential Status SPI
+
+```java
+public interface CredentialStatusLifecycle {
+    Optional<CredentialStatusAllocation> allocate(
+        String userId, String configId, String format) throws OID4VCIException;
+    void markIssued(String issuanceId, Object credential) throws OID4VCIException;
+    void markFailed(String issuanceId, String failureCode, String failureMessage)
+        throws OID4VCIException;
+}
+```
+
+`CredentialStatusAllocation` contains the issuance ID, absolute Status List URI,
+and non-negative list index. Persistence implementations must allocate indexes
+and perform state transitions atomically.
 
 <br>
 

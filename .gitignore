@@ -6,6 +6,8 @@
 build/
 .idea/
 .vscode/
+bin/
+out/
 
 **/**/.gradle/
 **/**/build/
@@ -16,6 +18,8 @@ build/
 **/build/
 **/.idea/
 **/.vscode/
+**/bin/
+**/out/
 
 /target/
 !.mvn/wrapper/maven-wrapper.jar
@@ -229,6 +233,7 @@ README.html
 !**/opendid-*.jar
 /source/did-issuer-server/files/**
 !source/did-issuer-server/gradle/wrapper/gradle-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
 source/did-issuer-server/src/main/resources/static/**
 
 ### react ###
@@ -271,4 +276,3 @@ sketch
 CLAUDE.md
 ### Frontend build output ###
 **/src/main/resources/static/
-

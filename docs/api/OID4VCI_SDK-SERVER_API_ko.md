@@ -43,12 +43,14 @@ OID4VCI SDK Server API
         - [1.2.1 generateCredentialOfferUri](#121-generatecredentialofferuri)
         - [1.2.2 getCredentialIdentifier](#122-getcredentialidentifier)
         - [1.2.3 generateQrFromUri](#123-generateqrfromuri)
+    - [1.3 Status List 및 관리 API](#13-status-list-및-관리-api)
 - [2. Interfaces (SPI)](#2-interfaces-spi)
     - [2.1 UserDataProvider](#21-userdataprovider)
     - [2.2 KeyDataProvider](#22-keydataprovider)
     - [2.3 ProtocolIssuer](#23-protocolissuer)
     - [2.4 CredentialConfigurationSource](#24-credentialconfigurationsource)
     - [2.5 Store Interfaces](#25-store-interfaces)
+    - [2.6 Credential Status SPI](#26-credential-status-spi)
 - [3. Data Classes](#3-data-classes)
     - [3.1 CredentialRequest](#31-credentialrequest)
     - [3.2 Proofs](#32-proofs)
@@ -336,6 +338,11 @@ public Map<String, Object> generateCredentialOfferUri(
     throws IOException, WriterException, NoSuchAlgorithmException, OID4VCIException
 ```
 
+`boolean txCodeRequired`를 추가로 받는 오버로드가 제공됩니다. Pre-Authorized
+Flow에서 `true`이면 Authorization Server에 Transaction Code를 요청하고
+`false`이면 Code 없이 Offer를 생성합니다. 기존 오버로드의 기본값은
+`true`입니다.
+
 <br>
 
 ### 1.2.2 getCredentialIdentifier
@@ -356,6 +363,26 @@ public Map<String, Object> generateQrFromUri(String uri)
 ```
 
 <br>
+
+## 1.3 Status List 및 관리 API
+
+`CredentialStatusLifecycle` 구현체가 등록된 경우 `dc+sd-jwt*` 및
+`mso-mdoc*` Configuration에 Token Status List가 적용됩니다. SDK는 발급 전
+인덱스를 할당하고 서명된 Credential에 상태 참조를 포함한 다음 `ISSUED`
+또는 `FAILED` 상태를 기록합니다.
+
+| Method 및 경로 | 접근 권한 | 설명 |
+|----------------|-----------|------|
+| `GET /status-lists/{listId}` | Public | Public Cache Header와 함께 `application/statuslist+jwt` 반환 |
+| `GET /admin/credentials/{issuanceId}` | `SCOPE_credential_admin` | 발급 정보 단건 조회 |
+| `GET /admin/credentials?userId=...` | `SCOPE_credential_admin` | 사용자별 발급 목록 조회 |
+| `GET /admin/credentials/{issuanceId}/status-history` | `SCOPE_credential_admin` | 상태 변경 이력 조회 |
+| `PUT /admin/credentials/{issuanceId}/status` | `SCOPE_credential_admin` | 사유와 함께 상태 변경 |
+| `POST /admin/status-lists/rotate` | `SCOPE_credential_admin` | Status List 서명 키 Rotation |
+| `POST /admin/status-lists/deactivate-expired` | `SCOPE_credential_admin` | 만료 List 비활성화 |
+
+공개 Endpoint는 `issuer.status-list.endpoint-enabled=false`로 비활성화할 수
+있습니다. 상태 값은 `VALID`, `INVALID`, `SUSPENDED`, `RESERVED`입니다.
 
 # 2. Interfaces (SPI)
 
@@ -402,6 +429,22 @@ public interface CredentialConfigurationSource {
 - `CredentialOfferStore`: Request ID별 `PreAuthorizeResponse`를 저장하고 소비합니다.
 - `SessionStore`: Issuer State, Pre-Authorized Code 및 지연 발급 요청을 저장하고 소비합니다.
 - `CNonceStore`: 유효한 c_nonce를 저장, 확인 및 제거합니다.
+
+## 2.6 Credential Status SPI
+
+```java
+public interface CredentialStatusLifecycle {
+    Optional<CredentialStatusAllocation> allocate(
+        String userId, String configId, String format) throws OID4VCIException;
+    void markIssued(String issuanceId, Object credential) throws OID4VCIException;
+    void markFailed(String issuanceId, String failureCode, String failureMessage)
+        throws OID4VCIException;
+}
+```
+
+`CredentialStatusAllocation`은 Issuance ID, 절대 Status List URI, 0 이상의
+List Index를 포함합니다. Persistence 구현체는 인덱스 할당과 상태 전이를
+원자적으로 처리해야 합니다.
 
 <br>
 

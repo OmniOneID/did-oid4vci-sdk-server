@@ -887,3 +887,41 @@ issuer:
       type: composite
       priority: db-first
 ```
+
+---
+
+## 9. Token Status List 연동
+
+예제 서버는 Credential Lifecycle과 Token Status List 데이터를 JPA로
+저장합니다. Liquibase Master Changelog에서
+`set.1/credential-status-list.xml`을 Include하고 SDK에
+`CredentialStatusLifecycle` Bean을 제공해야 합니다. Bean이 없으면
+SD-JWT와 mdoc은 상태 참조 없이 기존 방식으로 발급됩니다.
+
+공개 프로토콜 Endpoint는 다음과 같습니다.
+
+```http
+GET /status-lists/{listId}
+Accept: application/statuslist+jwt
+```
+
+다음 설정으로 비활성화할 수 있습니다.
+
+```properties
+issuer.status-list.endpoint-enabled=false
+```
+
+`/admin/credentials/**`, `/admin/status-lists/**`, Health 이외의 Actuator
+Endpoint는 `credential_admin` Scope로 보호합니다. 만료 작업을 사용할
+경우 Scheduling을 활성화합니다.
+
+```java
+@EnableScheduling
+@SpringBootApplication
+public class IssuerApplication {
+}
+```
+
+Issuer는 `dc+sd-jwt*`, `mso-mdoc*` Format의 상태 참조를 자동 할당하고
+서명합니다. 상태 전이 규칙과 감사 이력을 일관되게 유지하려면 List Bit를
+직접 수정하지 말고 관리 Endpoint를 통해 상태를 변경해야 합니다.
