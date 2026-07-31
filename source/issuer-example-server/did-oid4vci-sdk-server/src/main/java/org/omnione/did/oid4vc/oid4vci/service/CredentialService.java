@@ -28,7 +28,10 @@ import org.omnione.did.oid4vc.oid4vci.dto.metadata.IssuerMetadataResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.nonce.NonceResponse;
 import org.omnione.did.oid4vc.oid4vci.dto.notification.NotificationRequest;
 import org.omnione.did.oid4vc.oid4vci.registry.GeneratorRegistry;
+import org.omnione.did.oid4vc.oid4vci.registry.StatusCredentialGeneratorRegistry;
 import org.omnione.did.oid4vc.oid4vci.spi.CredentialConfigurationSource;
+import org.omnione.did.oid4vc.oid4vci.spi.CredentialStatusAllocation;
+import org.omnione.did.oid4vc.oid4vci.spi.CredentialStatusLifecycle;
 import org.omnione.did.oid4vc.oid4vci.spi.model.CredentialConfigurationDefinition;
 import org.omnione.did.oid4vc.oid4vci.service.store.CNonceStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.CredentialOfferStore;
@@ -83,6 +86,7 @@ public class CredentialService {
     private final IssuerProperties issuerProperties;
     private final CredentialConfigurationSource credentialConfigurationSource;
     private final GeneratorRegistry generatorRegistry;
+    private final StatusCredentialGeneratorRegistry statusGeneratorRegistry;
     private final UserDataProvider userDataProvider;
     private final KeyDataProvider keyDataProvider;
     private final SharedStateService sharedStateService;
@@ -91,10 +95,12 @@ public class CredentialService {
     private final CredentialOfferStore credentialOfferStore;
     private final SessionStore sessionStore;
     private final CNonceStore cNonceStore;
+    private final Optional<CredentialStatusLifecycle> credentialStatusLifecycle;
 
     public CredentialService(IssuerProperties issuerProperties,
                              CredentialConfigurationSource credentialConfigurationSource,
                              GeneratorRegistry generatorRegistry,
+                             StatusCredentialGeneratorRegistry statusGeneratorRegistry,
                              UserDataProvider userDataProvider,
                              KeyDataProvider keyDataProvider,
                              SharedStateService sharedStateService,
@@ -102,10 +108,12 @@ public class CredentialService {
                              CredentialIssuerFeignService credentialIssuerFeignService,
                              CredentialOfferStore credentialOfferStore,
                              SessionStore sessionStore,
-                             CNonceStore cNonceStore) {
+                             CNonceStore cNonceStore,
+                             Optional<CredentialStatusLifecycle> credentialStatusLifecycle) {
         this.issuerProperties = issuerProperties;
         this.credentialConfigurationSource = credentialConfigurationSource;
         this.generatorRegistry = generatorRegistry;
+        this.statusGeneratorRegistry = statusGeneratorRegistry;
         this.userDataProvider = userDataProvider;
         this.keyDataProvider = keyDataProvider;
         this.sharedStateService = sharedStateService;
@@ -114,6 +122,7 @@ public class CredentialService {
         this.credentialOfferStore = credentialOfferStore;
         this.sessionStore = sessionStore;
         this.cNonceStore = cNonceStore;
+        this.credentialStatusLifecycle = credentialStatusLifecycle;
     }
 
     public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request, String configurationId) throws OID4VCIException {
@@ -402,17 +411,45 @@ public class CredentialService {
                         : proofJwks;
 
                 for (Map<String, Object> proofJwk : jwksToIssue) {
-                    Map<String, Object> claims = userDataProvider.getUserClaims(userId, credentialType);
+                    Map<String, Object> claims = new LinkedHashMap<>(
+                            userDataProvider.getUserClaims(userId, credentialType));
                     IssuerKeyInfo keyInfo = keyDataProvider.getKeyInfo(userId, credentialType);
+
+                    Optional<CredentialStatusAllocation> statusAllocation =
+                            allocateCredentialStatus(userId, credentialConfigurationDefinition);
 
                     if (proofJwk != null) {
                         keyInfo.setProofJwk(proofJwk);
                     }
 
-                    Oid4vcIssuer protocolIssuer = new Oid4vcIssuer(
-                            generatorRegistry.getByFormat(credentialConfigurationDefinition.format()),
-                            credentialConfigurationDefinition.identifiers());
-                    Object rawCredential = protocolIssuer.issueCredential(claims, keyInfo);
+                    Object rawCredential;
+                    try {
+                        String format = credentialConfigurationDefinition.format();
+                        Oid4vcIssuer protocolIssuer = new Oid4vcIssuer(
+                                format,
+                                generatorRegistry.getByFormat(format),
+                                credentialConfigurationDefinition.identifiers(),
+                                statusGeneratorRegistry);
+                        rawCredential = statusAllocation.isPresent()
+                                ? protocolIssuer.issueCredential(
+                                        claims, keyInfo, statusAllocation.orElseThrow())
+                                : protocolIssuer.issueCredential(claims, keyInfo);
+                        if (statusAllocation.isPresent()) {
+                            CredentialStatusAllocation allocation = statusAllocation.orElseThrow();
+                            if (credentialConfigurationDefinition.format().startsWith("dc+sd-jwt")) {
+                                verifySignedSdJwtStatus(rawCredential, allocation);
+                            }
+                            credentialStatusLifecycle.orElseThrow()
+                                    .markIssued(allocation.issuanceId(), rawCredential);
+                        }
+                    } catch (Exception issuanceFailure) {
+                        markStatusIssuanceFailed(statusAllocation, issuanceFailure);
+                        if (issuanceFailure instanceof OID4VCIException oid4vciException) {
+                            throw oid4vciException;
+                        }
+                        throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED,
+                                "Credential generation failed.", issuanceFailure);
+                    }
 
                     Credential credential = new Credential();
                     credential.setCredential(rawCredential);
@@ -426,6 +463,62 @@ public class CredentialService {
 
         } catch (ParseException e) {
             throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_PARSE_FAILED, "Failed to parse proof JWT", e);
+        }
+    }
+
+    private Optional<CredentialStatusAllocation> allocateCredentialStatus(
+            String userId,
+            CredentialConfigurationDefinition definition) throws OID4VCIException {
+        if (!definition.format().startsWith("dc+sd-jwt")
+                && !definition.format().startsWith("mso-mdoc")) {
+            return Optional.empty();
+        }
+        if (credentialStatusLifecycle.isEmpty()) {
+            return Optional.empty();
+        }
+        return credentialStatusLifecycle.orElseThrow().allocate(
+                userId, definition.configId(), definition.format());
+    }
+
+    private void markStatusIssuanceFailed(
+            Optional<CredentialStatusAllocation> allocation,
+            Exception issuanceFailure) {
+        if (allocation.isEmpty()) {
+            return;
+        }
+        try {
+            credentialStatusLifecycle.orElseThrow().markFailed(
+                    allocation.orElseThrow().issuanceId(),
+                    OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED.getCode(),
+                    issuanceFailure.getMessage());
+        } catch (Exception stateFailure) {
+            issuanceFailure.addSuppressed(stateFailure);
+            logger.error("Failed to mark credential issuance as FAILED: issuanceId={}",
+                    allocation.orElseThrow().issuanceId(), stateFailure);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void verifySignedSdJwtStatus(
+            Object credential,
+            CredentialStatusAllocation allocation) throws OID4VCIException {
+        try {
+            String issuerSignedJwt = String.valueOf(credential).split("~", 2)[0];
+            Map<String, Object> status = SignedJWT.parse(issuerSignedJwt)
+                    .getJWTClaimsSet().getJSONObjectClaim("status");
+            Map<String, Object> statusList = status == null
+                    ? null : (Map<String, Object>) status.get("status_list");
+            Number index = statusList == null ? null : (Number) statusList.get("idx");
+            if (statusList == null
+                    || !allocation.uri().equals(statusList.get("uri"))
+                    || index == null
+                    || index.longValue() != allocation.index()) {
+                throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED,
+                        "SD-JWT status claim is missing from the issuer-signed payload.");
+            }
+        } catch (ParseException | ClassCastException e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED,
+                    "Failed to verify the issuer-signed SD-JWT status claim.", e);
         }
     }
 
