@@ -20,11 +20,9 @@ import com.example.did.oid4vc.issuer.property.WalletProperty;
 import org.omnione.did.oid4vc.oid4vci.property.IssuerProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.openfeign.EnableFeignClients;
-import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(scanBasePackages = {
 		"com.example.did.oid4vc.issuer",
@@ -35,15 +33,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 		"com.example.did.oid4vc.issuer",
 		"org.omnione.did.oid4vc.oid4vci"
 })
-//@EnableJpaAuditing
-//@EnableJpaRepositories(basePackages = {
-//		"com.example.did.oid4vc.issuer.db.repository",
-//		"org.omnione.did.oid4vc.oid4vci"
-//})
-//@EntityScan(basePackages = {
-//		"com.example.did.oid4vc.issuer.db.entity",
-//		"org.omnione.did.oid4vc.oid4vci"
-//})
+@EnableScheduling
 @EnableConfigurationProperties({IssuerProperties.class, WalletProperty.class})
 public class IssuerApplication {
 
