@@ -426,10 +426,8 @@ public class CredentialService {
                     try {
                         String format = credentialConfigurationDefinition.format();
                         Oid4vcIssuer protocolIssuer = new Oid4vcIssuer(
-                                format,
                                 generatorRegistry.getByFormat(format),
-                                credentialConfigurationDefinition.identifiers(),
-                                statusGeneratorRegistry);
+                                credentialConfigurationDefinition.identifiers());
                         rawCredential = statusAllocation.isPresent()
                                 ? protocolIssuer.issueCredential(
                                         claims, keyInfo, statusAllocation.orElseThrow())
@@ -443,6 +441,7 @@ public class CredentialService {
                                     .markIssued(allocation.issuanceId(), rawCredential);
                         }
                     } catch (Exception issuanceFailure) {
+                        logger.error("mdoc credential generation failed", issuanceFailure);
                         markStatusIssuanceFailed(statusAllocation, issuanceFailure);
                         if (issuanceFailure instanceof OID4VCIException oid4vciException) {
                             throw oid4vciException;
@@ -470,7 +469,7 @@ public class CredentialService {
             String userId,
             CredentialConfigurationDefinition definition) throws OID4VCIException {
         if (!definition.format().startsWith("dc+sd-jwt")
-                && !definition.format().startsWith("mso-mdoc")) {
+                && !definition.format().startsWith("mso_mdoc")) {
             return Optional.empty();
         }
         if (credentialStatusLifecycle.isEmpty()) {

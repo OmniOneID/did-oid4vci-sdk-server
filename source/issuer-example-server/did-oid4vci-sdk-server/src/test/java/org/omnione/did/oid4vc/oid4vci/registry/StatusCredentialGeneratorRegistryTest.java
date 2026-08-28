@@ -22,12 +22,12 @@ class StatusCredentialGeneratorRegistryTest {
     @Test
     void resolvesGeneratorByExactFormat() {
         StatusCredentialGenerator sdDid = generator("dc+sd-jwt-did");
-        StatusCredentialGenerator mdocDid = generator("mso-mdoc-did");
+        StatusCredentialGenerator mdocDid = generator("mso_mdoc-did");
         StatusCredentialGeneratorRegistry registry =
                 new StatusCredentialGeneratorRegistry(List.of(sdDid, mdocDid));
 
         assertThat(registry.getByFormat("dc+sd-jwt-did")).isSameAs(sdDid);
-        assertThat(registry.getByFormat("mso-mdoc-did")).isSameAs(mdocDid);
+        assertThat(registry.getByFormat("mso_mdoc-did")).isSameAs(mdocDid);
         assertThatThrownBy(() -> registry.getByFormat("dc+sd-jwt-cert"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("dc+sd-jwt-cert");

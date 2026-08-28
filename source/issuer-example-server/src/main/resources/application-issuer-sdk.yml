@@ -1,5 +1,5 @@
 issuer:
-  server-ip: 192.168.3.130
+  server-ip: 10.48.17.128
   server-port: 8096
   base-url: http://${issuer.server-ip}:${issuer.server-port}
   data-dir: .
@@ -13,22 +13,13 @@ issuer:
     config-source:
       type: yaml
     credential-configurations:
-      StudentID:
-        format: open-did-vc
-        identifiers:
-          - TEC
-          - UCR
       VerifiableIdSD:
-        format: dc+sd-jwt
+        format: dc+sd-jwt-did
         identifiers:
           - NationalID
           - PID
-      VerifiableIdSDCert:
-        format: dc+sd-jwt-cert
-        identifiers:
-          - NationalIDCert
       mDoc:
-        format: mso-mdoc
+        format: mso_mdoc-did
         identifiers:
           - mDL
           - mDocPID

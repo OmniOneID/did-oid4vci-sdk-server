@@ -103,13 +103,13 @@ class JpaCredentialStatusLifecycleIntegrationTest {
     void mdocAllocationCanBeMarkedIssued() throws Exception {
         Oid4vcStatusListEntity list = new Oid4vcStatusListEntity();
         list.setListUri("https://issuer.example.com/status-lists/mdoc-1");
-        list.setFormat("mso-mdoc");
+        list.setFormat("mso_mdoc");
         list.setCapacity(16);
         list.setSigningKeyId("issuer-key-1");
         statusListRepository.saveAndFlush(list);
 
         CredentialStatusAllocation allocation = lifecycle
-                .allocate("alice", "pid-mdoc", "mso-mdoc").orElseThrow();
+                .allocate("alice", "pid-mdoc", "mso_mdoc").orElseThrow();
         lifecycle.markIssued(allocation.issuanceId(), "base64url-mdoc");
 
         assertThat(issuanceRepository.findByIssuanceId(allocation.issuanceId())
@@ -121,13 +121,13 @@ class JpaCredentialStatusLifecycleIntegrationTest {
     void mdocDidAllocationCanBeMarkedIssued() throws Exception {
         Oid4vcStatusListEntity list = new Oid4vcStatusListEntity();
         list.setListUri("https://issuer.example.com/status-lists/mdoc-did-1");
-        list.setFormat("mso-mdoc-did");
+        list.setFormat("mso_mdoc-did");
         list.setCapacity(16);
         list.setSigningKeyId("issuer-key-1");
         statusListRepository.saveAndFlush(list);
 
         CredentialStatusAllocation allocation = lifecycle
-                .allocate("alice", "pid-mdoc-did", "mso-mdoc-did").orElseThrow();
+                .allocate("alice", "pid-mdoc-did", "mso_mdoc-did").orElseThrow();
         lifecycle.markIssued(allocation.issuanceId(), "base64url-mdoc-did");
 
         assertThat(issuanceRepository.findByIssuanceId(allocation.issuanceId())

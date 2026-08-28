@@ -67,5 +67,28 @@ Gradle을 통해 관리되는 주요 종속성입니다:
 - [OID4VCI SDK 통합 가이드](../../docs/api/OID4VCI_SDK-INTEGRATION_GUIDE_ko.md)
 - [OID4VCI SDK 서버 API 참조](../../docs/api/OID4VCI_SDK-SERVER_API_ko.md)
 
+## Status List SDK와 Server 책임 경계
+
+Status List 구현은 재사용 가능한 프로토콜 동작과 운영 저장 책임을 다음과 같이 분리합니다.
+
+| 계층 | 책임 |
+|---|---|
+| `did-oid4vci-sdk-server` | Status 모델과 검증, bit 인코딩, SD-JWT/mdoc 상태 참조, Status List JWT 생성 및 서명 형식, Credential 상태 전이 정책, 공개 `GET /status-lists/{listId}` endpoint |
+| Example server | JPA Entity와 Repository, 비관적 잠금, 인덱스 할당 및 lifecycle transaction, 감사 이력, Liquibase migration, bootstrap, 키 rotation, 만료 작업, 관리 endpoint |
+
+SDK는 저장소와 무관한 `StatusListSnapshotSource` Port로 상태 snapshot을 읽습니다. 운영 환경은
+이 Port와 기존 `KeyDataProvider`를 제공하며, Example server는 `JpaStatusListSnapshotSource`와
+`MockKeyDataProvider`를 제공합니다. `CredentialStatusLifecycle`은 상태 기능이 있는 Credential의
+인덱스 할당과 발급 결과 반영을 위한 확장 지점입니다. 이 Port 구현은 SDK의 token, SD-JWT,
+mdoc 또는 공개 HTTP 구현을 변경하지 않고 교체할 수 있습니다.
+
+공개 Status List endpoint는 `local` 이외 profile에서 기본 활성화됩니다.
+`issuer.status-list.endpoint-enabled=false`로 비활성화할 수 있습니다. Credential 및 Status List
+관리 기능은 `/admin/**`에 유지되며 `credential_admin` scope가 필요합니다.
+
+구현 및 검증 세부사항은 [Status List 개발 계획](STATUS_LIST_DEVELOPMENT_PLAN.md),
+[SDK/server 리팩터링 기록](STATUS_LIST_SDK_SERVER_REFACTORING_PLAN.md),
+[mdoc 기술 검증](MDOC_STATUS_TECHNICAL_VERIFICATION.md)을 참고하십시오.
+
 ## 라이선스
 이 프로젝트는 Apache License 2.0에 따라 라이선스가 부여됩니다.

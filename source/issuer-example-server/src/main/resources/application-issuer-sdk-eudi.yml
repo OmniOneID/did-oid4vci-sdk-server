@@ -30,7 +30,7 @@ issuer:
         identifiers:
           - NationalIDCert
       mDoc:
-        format: mso-mdoc
+        format: mso_mdoc
         identifiers:
           - mDocPID
 

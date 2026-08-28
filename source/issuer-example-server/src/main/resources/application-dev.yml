@@ -14,3 +14,4 @@ spring:
       - "classpath:application-database.yml"
       - "classpath:application-authorization-server.yml"
       - "classpath:application-issuer-sdk.yml"
+      - "classpath:application-wallet.yml"

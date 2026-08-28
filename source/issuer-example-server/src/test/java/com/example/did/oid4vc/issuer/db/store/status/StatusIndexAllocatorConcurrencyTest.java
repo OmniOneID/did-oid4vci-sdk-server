@@ -203,11 +203,11 @@ class StatusIndexAllocatorConcurrencyTest {
 
     @Test
     void returnsClearErrorWhenNoActiveListExists() {
-        assertThatThrownBy(() -> allocator.allocate("user-1", "test-config", "mso-mdoc", null))
+        assertThatThrownBy(() -> allocator.allocate("user-1", "test-config", "mso_mdoc", null))
                 .isInstanceOfSatisfying(OID4VCIException.class, exception -> {
                     assertThat(exception.getErrorCode()).isEqualTo(
                             OID4VCIErrorCode.ERR_CODE_STATUS_LIST_UNAVAILABLE.getCode());
-                    assertThat(exception.getErrorReason()).contains("mso-mdoc");
+                    assertThat(exception.getErrorReason()).contains("mso_mdoc");
                 });
     }
 

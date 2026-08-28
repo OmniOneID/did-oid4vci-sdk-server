@@ -20,6 +20,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,7 +47,7 @@ class MdocStatusCredentialGeneratorAdapterTest {
         CredentialStatusAllocation allocation = new CredentialStatusAllocation(
                 "issuance-id", "https://issuer.example.com/status-lists/mdoc-1", 9L);
         String credential = (String) new MdocStatusCredentialGeneratorAdapter().generate(
-                "mso-mdoc", null, Map.of("family_name", "Kim"), keyInfo, allocation);
+                "mso_mdoc", null, Map.of("family_name", "Kim"), keyInfo, allocation);
 
         CBORObject issuerSigned = CBORObject.DecodeFromBytes(
                 Base64.getUrlDecoder().decode(credential));
@@ -67,6 +68,59 @@ class MdocStatusCredentialGeneratorAdapterTest {
                 .map(item -> CBORObject.DecodeFromBytes(item.GetByteString()))
                 .map(item -> item.get("elementIdentifier").AsString()))
                 .doesNotContain("status");
+    }
+
+    @Test
+    void didFormatUsesCompactDidSignerWithoutX5c() throws Exception {
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("EC");
+        keyPairGenerator.initialize(new ECGenParameterSpec("secp256r1"));
+        ECPublicKey issuerPublicKey = (ECPublicKey) keyPairGenerator.generateKeyPair().getPublic();
+        ECPublicKey holderPublicKey = (ECPublicKey) keyPairGenerator.generateKeyPair().getPublic();
+        AtomicReference<String> signingKeyId = new AtomicReference<>();
+
+        IssuerKeyInfo keyInfo = new IssuerKeyInfo();
+        keyInfo.setCompactSigner((keyId, hash) -> {
+            signingKeyId.set(keyId);
+            return new byte[64];
+        });
+        keyInfo.setIssuerKid("did:omn:issuer?versionId=1#assert");
+        keyInfo.setIssuerKeyAlgorithm("Secp256r1");
+        keyInfo.setPublicKey(Base64.getEncoder().encodeToString(
+                compressedCoordinate(issuerPublicKey)));
+        keyInfo.setCredentialSchemaUrl("eu.europa.ec.eudi.pid.1");
+        keyInfo.setProofJwk(Map.of(
+                "kty", "EC",
+                "crv", "P-256",
+                "x", coordinate(holderPublicKey.getW().getAffineX().toByteArray()),
+                "y", coordinate(holderPublicKey.getW().getAffineY().toByteArray())));
+
+        CredentialStatusAllocation allocation = new CredentialStatusAllocation(
+                "issuance-id", "https://issuer.example.com/status-lists/mdoc-did-1", 11L);
+        String credential = (String) new MdocStatusCredentialGeneratorAdapter().generate(
+                "mso_mdoc-did", null, Map.of("family_name", "Kim"), keyInfo, allocation);
+
+        assertThat(signingKeyId).hasValue("did:omn:issuer?versionId=1#assert");
+        CBORObject issuerSigned = CBORObject.DecodeFromBytes(
+                Base64.getUrlDecoder().decode(credential));
+        assertThat(issuerSigned.get("issuerAuth").get(1)
+                .ContainsKey(CBORObject.FromObject(33))).isFalse();
+        Sign1Message sign1 = (Sign1Message) Message.DecodeFromBytes(
+                issuerSigned.get("issuerAuth").EncodeToBytes(), MessageTag.Sign1);
+        CBORObject taggedMso = CBORObject.DecodeFromBytes(sign1.GetContent());
+        CBORObject mso = CBORObject.DecodeFromBytes(taggedMso.GetByteString());
+        assertThat(mso.get("status").get("status_list").get("uri").AsString())
+                .isEqualTo(allocation.uri());
+        assertThat(mso.get("status").get("status_list").get("idx").AsInt64())
+                .isEqualTo(allocation.index());
+    }
+
+    private byte[] compressedCoordinate(ECPublicKey publicKey) {
+        byte[] x = Base64.getUrlDecoder().decode(
+                coordinate(publicKey.getW().getAffineX().toByteArray()));
+        byte[] compressed = new byte[33];
+        compressed[0] = publicKey.getW().getAffineY().testBit(0) ? (byte) 0x03 : (byte) 0x02;
+        System.arraycopy(x, 0, compressed, 1, x.length);
+        return compressed;
     }
 
     private String coordinate(byte[] value) {

@@ -66,8 +66,8 @@ class StatusListBootstrapTest {
         when(configurationSource.findAll()).thenReturn(List.of(
                 definition("sd-did", "dc+sd-jwt-did"),
                 definition("sd-cert", "dc+sd-jwt-cert"),
-                definition("mdoc", "mso-mdoc"),
-                definition("mdoc-did", "mso-mdoc-did"),
+                definition("mdoc", "mso_mdoc"),
+                definition("mdoc-did", "mso_mdoc-did"),
                 definition("other", "open-did-vc")));
         when(repository.findAllByFormatAndEnabledTrueOrderByIdAsc(any())).thenReturn(List.of());
         when(repository.saveAndFlush(any())).thenAnswer(invocation -> {

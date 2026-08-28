@@ -37,10 +37,12 @@ import java.util.Set;
 public class MdocStatusCredentialGeneratorAdapter implements MdocStatusCredentialGenerator {
 
     private static final String MDOC_PACKAGE = "org.omnione.did.mdoc.core.oid4vci.";
+    private static final String MDOC = "mso_mdoc";
+    private static final String MDOC_DID = "mso_mdoc-did";
 
     @Override
     public Set<String> supportedFormats() {
-        return Set.of("mso-mdoc", "mso-mdoc-did");
+        return Set.of(MDOC, MDOC_DID);
     }
 
     @Override
@@ -66,7 +68,7 @@ public class MdocStatusCredentialGeneratorAdapter implements MdocStatusCredentia
                     builder, profile, claims, deviceKeyInfo);
 
             document.setTaggedMsoBytes(addStatus(document.getTaggedMsoBytes(), allocation));
-            Object issuerAuthSigner = createIssuerAuthSigner(keyInfo);
+            Object issuerAuthSigner = createIssuerAuthSigner(format, keyInfo);
             Method sign = accessible(issuerAuthSigner.getClass().getInterfaces()[0]
                     .getDeclaredMethod("sign", byte[].class));
             CBORObject issuerAuth = (CBORObject) sign.invoke(
@@ -98,23 +100,49 @@ public class MdocStatusCredentialGeneratorAdapter implements MdocStatusCredentia
                 new Class<?>[]{PublicKey.class}, publicKey);
     }
 
-    private Object createIssuerAuthSigner(IssuerKeyInfo keyInfo) throws ReflectiveOperationException {
+    private Object createIssuerAuthSigner(String format, IssuerKeyInfo keyInfo)
+            throws ReflectiveOperationException {
+        if (!supportedFormats().contains(format)) {
+            throw new IllegalArgumentException("Unsupported mdoc format: " + format);
+        }
+
         Class<?> signers = Class.forName(MDOC_PACKAGE + "CoseIssuerAuthSigners");
+        Class<?> compactSignerType = Class.forName(MDOC_PACKAGE + "CompactSigner");
+
+        if (MDOC_DID.equals(format)) {
+            Object compactSigner = createCompactSigner(compactSignerType, keyInfo);
+            return invokeStatic(signers, "compactDid",
+                    new Class<?>[]{compactSignerType, String.class, String.class, String.class},
+                    compactSigner,
+                    keyInfo.getIssuerKid(),
+                    keyInfo.getIssuerKeyAlgorithm(),
+                    keyInfo.getPublicKey());
+        }
+
+        if (keyInfo.getCompactSigner() != null) {
+            Object compactSigner = createCompactSigner(compactSignerType, keyInfo);
+            String keyId = keyInfo.getIssuerKid().substring(
+                    keyInfo.getIssuerKid().lastIndexOf('#') + 1);
+            return invokeStatic(signers, "compactX5c",
+                    new Class<?>[]{compactSignerType, String.class, List.class},
+                    compactSigner, keyId, keyInfo.getX5cList());
+        }
         if (keyInfo.getPrivateKey() != null) {
             PrivateKey privateKey = KeyUtil.getPrivateKeyObject(Base64.decode(keyInfo.getPrivateKey()));
             return invokeStatic(signers, "privateKey",
                     new Class<?>[]{PrivateKey.class, List.class}, privateKey, keyInfo.getX5cList());
         }
+        throw new IllegalArgumentException("CompactSigner or private key is required for mso_mdoc issuance");
+    }
 
-        Class<?> compactSignerType = Class.forName(MDOC_PACKAGE + "CompactSigner");
-        Object compactSigner = Proxy.newProxyInstance(
+    private Object createCompactSigner(Class<?> compactSignerType, IssuerKeyInfo keyInfo) {
+        if (keyInfo.getCompactSigner() == null) {
+            throw new IllegalArgumentException("CompactSigner is required for mso_mdoc-did issuance");
+        }
+        return Proxy.newProxyInstance(
                 compactSignerType.getClassLoader(), new Class<?>[]{compactSignerType},
                 (proxy, method, arguments) -> keyInfo.getCompactSigner()
                         .sign((String) arguments[0], (byte[]) arguments[1]));
-        String keyId = keyInfo.getIssuerKid().substring(keyInfo.getIssuerKid().lastIndexOf('#') + 1);
-        return invokeStatic(signers, "compactX5c",
-                new Class<?>[]{compactSignerType, String.class, List.class},
-                compactSigner, keyId, keyInfo.getX5cList());
     }
 
     private byte[] addStatus(byte[] taggedMsoBytes, CredentialStatusAllocation allocation) {

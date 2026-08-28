@@ -64,7 +64,7 @@ class CredentialStatusRepositoryTest {
 
     @Test
     void savesAndQueriesCredentialIssuanceAndStatusHistory() {
-        Oid4vcStatusListEntity statusList = saveStatusList("mso-mdoc", "mdoc-1");
+        Oid4vcStatusListEntity statusList = saveStatusList("mso_mdoc", "mdoc-1");
         Oid4vcCredentialIssuanceEntity issuance = saveIssuance(statusList, 7L, "user-1");
 
         Oid4vcCredentialStatusHistoryEntity history = new Oid4vcCredentialStatusHistoryEntity();

@@ -1,3 +1,10 @@
 rootProject.name = 'issuer-example-server'
 include 'did-oid4vci-sdk-server'
 include 'did-oid4vc-authorization-sdk-server'
+include 'did-oid4vc-formatter-sdk-server'
+project(':did-oid4vc-formatter-sdk-server').projectDir =
+        file('../did-oid4vc-formatter-sdk-server')
+include 'did-mso-mdoc-sdk-server'
+project(':did-mso-mdoc-sdk-server').projectDir = file('../did-mso-mdoc-sdk-server')
+include 'did-sd-jwt-vc-sdk-server'
+project(':did-sd-jwt-vc-sdk-server').projectDir = file('../did-sd-jwt-vc-sdk-server')

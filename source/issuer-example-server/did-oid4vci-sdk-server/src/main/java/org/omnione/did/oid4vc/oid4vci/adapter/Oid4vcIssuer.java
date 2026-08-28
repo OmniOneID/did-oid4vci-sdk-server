@@ -19,6 +19,7 @@ package org.omnione.did.oid4vc.oid4vci.adapter;
 import org.omnione.did.oid4vc.formatter.exception.FormatterException;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.VcGenerator;
 import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.IssuerKeyInfo;
+import org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.CredentialStatusInfo;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIErrorCode;
 import org.omnione.did.oid4vc.oid4vci.exception.OID4VCIException;
 import org.omnione.did.oid4vc.oid4vci.registry.StatusCredentialGeneratorRegistry;
@@ -75,10 +76,12 @@ public class Oid4vcIssuer implements ProtocolIssuer {
             Map<String, Object> claims,
             IssuerKeyInfo keyInfo,
             CredentialStatusAllocation allocation) throws OID4VCIException {
-        if (statusGeneratorRegistry == null || format == null) {
-            throw new IllegalStateException("Status-aware issuer is not configured");
+        try {
+            return generator.generate(claims, keyInfo,
+                    new CredentialStatusInfo(allocation.uri(), allocation.index()));
+        } catch (FormatterException e) {
+            throw new OID4VCIException(
+                    OID4VCIErrorCode.ERR_CODE_ISSUE_GENERATE_FAILED, e.getMessage(), e);
         }
-        return statusGeneratorRegistry.getByFormat(format)
-                .generate(format, generator, claims, keyInfo, allocation);
     }
 }

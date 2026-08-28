@@ -99,7 +99,7 @@ public class StatusListBootstrap implements ApplicationRunner {
     }
 
     private boolean isStatusTrackedFormat(String format) {
-        return format != null && (format.startsWith("dc+sd-jwt") || format.startsWith("mso-mdoc"));
+        return format != null && (format.startsWith("dc+sd-jwt") || format.startsWith("mso_mdoc"));
     }
 
     private String normalizedBaseUrl() {

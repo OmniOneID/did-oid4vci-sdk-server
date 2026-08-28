@@ -67,5 +67,28 @@ For more detailed information on integration and API usage, refer to:
 - [OID4VCI SDK Integration Guide](../../docs/api/OID4VCI_SDK-INTEGRATION_GUIDE.md)
 - [OID4VCI SDK Server API Reference](../../docs/api/OID4VCI_SDK-SERVER_API.md)
 
+## Status List SDK and Server Boundaries
+
+The Status List implementation separates reusable protocol behavior from operational persistence:
+
+| Layer | Responsibilities |
+|---|---|
+| `did-oid4vci-sdk-server` | Status models and validation, bit encoding, SD-JWT/mdoc status references, Status List JWT creation and signing format, credential status transition policy, and the public `GET /status-lists/{listId}` endpoint |
+| Example server | JPA entities and repositories, pessimistic locking, index allocation and lifecycle transactions, audit history, Liquibase migrations, bootstrap, key rotation, expiration jobs, and administrative endpoints |
+
+The SDK reads persistence-neutral snapshots through `StatusListSnapshotSource`. A deployment supplies
+that port and the existing `KeyDataProvider`; this example supplies `JpaStatusListSnapshotSource` and
+`MockKeyDataProvider`. `CredentialStatusLifecycle` is the issuance extension point for allocating and
+committing status-enabled credentials. These ports can be replaced without changing the SDK token,
+SD-JWT, mdoc, or public HTTP implementation.
+
+The public Status List endpoint is enabled by default outside the `local` profile. Set
+`issuer.status-list.endpoint-enabled=false` to disable it. Administrative credential and Status List
+operations remain under `/admin/**` and require the `credential_admin` scope.
+
+See the [Status List development plan](STATUS_LIST_DEVELOPMENT_PLAN.md),
+[SDK/server refactoring record](STATUS_LIST_SDK_SERVER_REFACTORING_PLAN.md), and
+[mdoc technical verification](MDOC_STATUS_TECHNICAL_VERIFICATION.md) for implementation and test details.
+
 ## License
 This project is licensed under the Apache License 2.0.

@@ -29,7 +29,7 @@
       "doctype": "VerifiableId"
     },
     "mDoc": {
-      "format": "mso-mdoc",
+      "format": "mso_mdoc",
       "doctype": "org.iso.18013.5.1.mDL"
     },
     "TEC": {
