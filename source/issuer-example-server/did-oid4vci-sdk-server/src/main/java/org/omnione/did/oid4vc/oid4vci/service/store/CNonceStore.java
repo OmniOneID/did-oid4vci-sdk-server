@@ -20,4 +20,16 @@ public interface CNonceStore {
     void save(String cNonce);
     boolean contains(String cNonce);
     void remove(String cNonce);
+
+    /**
+     * Atomically consumes a nonce when the backing store supports it.
+     * Legacy stores retain the previous contains/remove behavior.
+     */
+    default boolean consume(String cNonce) {
+        if (!contains(cNonce)) {
+            return false;
+        }
+        remove(cNonce);
+        return true;
+    }
 }

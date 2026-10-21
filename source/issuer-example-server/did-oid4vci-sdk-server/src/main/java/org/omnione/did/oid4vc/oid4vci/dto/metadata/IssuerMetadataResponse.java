@@ -44,6 +44,9 @@ public class IssuerMetadataResponse {
     @JsonProperty("nonce_endpoint")
     private String nonceEndpoint;
 
+    @JsonProperty("credential_revocation_endpoint")
+    private String credentialRevocationEndpoint;
+
     @JsonProperty("deferred_credential_endpoint")
     private String deferredCredentialEndpoint;
 

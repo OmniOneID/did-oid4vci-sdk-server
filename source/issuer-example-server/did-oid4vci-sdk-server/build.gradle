@@ -46,7 +46,15 @@ ext {
 }
 
 dependencies {
-    api fileTree(dir: 'libs', include: ['*.jar'])
+    def formatterProject = project(':did-oid4vc-formatter-sdk-server')
+    def formatterSourceAvailable = new File(formatterProject.projectDir, 'build.gradle').exists()
+    if (formatterSourceAvailable) {
+        api formatterProject
+    }
+    api fileTree(dir: 'libs', include: ['*.jar'],
+            exclude: formatterSourceAvailable
+                    ? ['did-oid4vc-formatter-sdk-server-*.jar']
+                    : [])
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.cloud:spring-cloud-starter-openfeign'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'

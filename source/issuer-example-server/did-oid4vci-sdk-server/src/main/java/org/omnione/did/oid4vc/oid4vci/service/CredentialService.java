@@ -32,6 +32,7 @@ import org.omnione.did.oid4vc.oid4vci.registry.StatusCredentialGeneratorRegistry
 import org.omnione.did.oid4vc.oid4vci.spi.CredentialConfigurationSource;
 import org.omnione.did.oid4vc.oid4vci.spi.CredentialStatusAllocation;
 import org.omnione.did.oid4vc.oid4vci.spi.CredentialStatusLifecycle;
+import org.omnione.did.oid4vc.oid4vci.spi.ProofKeyResolver;
 import org.omnione.did.oid4vc.oid4vci.spi.model.CredentialConfigurationDefinition;
 import org.omnione.did.oid4vc.oid4vci.service.store.CNonceStore;
 import org.omnione.did.oid4vc.oid4vci.service.store.CredentialOfferStore;
@@ -51,11 +52,13 @@ import com.nimbusds.jose.crypto.ECDHEncrypter;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.SignedJWT;
 import org.omnione.did.oid4vc.oid4vci.util.VerifyUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
@@ -96,6 +99,7 @@ public class CredentialService {
     private final SessionStore sessionStore;
     private final CNonceStore cNonceStore;
     private final Optional<CredentialStatusLifecycle> credentialStatusLifecycle;
+    private Optional<ProofKeyResolver> proofKeyResolver = Optional.empty();
 
     public CredentialService(IssuerProperties issuerProperties,
                              CredentialConfigurationSource credentialConfigurationSource,
@@ -123,6 +127,11 @@ public class CredentialService {
         this.sessionStore = sessionStore;
         this.cNonceStore = cNonceStore;
         this.credentialStatusLifecycle = credentialStatusLifecycle;
+    }
+
+    @Autowired(required = false)
+    void setProofKeyResolver(ProofKeyResolver proofKeyResolver) {
+        this.proofKeyResolver = Optional.ofNullable(proofKeyResolver);
     }
 
     public CredentialOfferResponse processCredentialOffer(String requestId, CredentialOfferRequest request, String configurationId) throws OID4VCIException {
@@ -298,7 +307,18 @@ public class CredentialService {
                         "'credential_configuration_id' and 'credential_identifier' MUST NOT be used together.");
             }
 
+            CredentialConfigurationDefinition credentialConfigurationDefinition = resolveCredentialConfiguration(
+                    credentialConfigurationId, credentialIdentifier);
+            String credentialType = resolveCredentialType(credentialConfigurationDefinition, credentialIdentifier);
+
+            logger.info("Resolved credential config: configId={}, format={}, credentialType={}",
+                    credentialConfigurationDefinition.configId(),
+                    credentialConfigurationDefinition.format(),
+                    credentialType);
+
             List<Map<String, Object>> proofJwks = new ArrayList<>();
+            String subjectDid = null;
+            String verifiedNonce = null;
 
             if (request.getProofs() != null) {
                 Proofs proofs = request.getProofs();
@@ -317,15 +337,45 @@ public class CredentialService {
                 }
 
                 if (hasJwt) {
-                    String verifiedNonce = null;
                     for (String jwtStr : proofs.getJwt()) {
                         SignedJWT signedJWT = SignedJWT.parse(jwtStr);
+
+                        Map<String, Object> proofJwk = null;
+                        String proofSubjectDid = null;
+                        String proofKeyId = signedJWT.getHeader().getKeyID();
+                        int proofKeyReferenceCount = (proofKeyId == null ? 0 : 1)
+                                + (signedJWT.getHeader().getJWK() == null ? 0 : 1)
+                                + (signedJWT.getHeader().getX509CertChain() == null
+                                        || signedJWT.getHeader().getX509CertChain().isEmpty() ? 0 : 1);
+                        if (proofKeyReferenceCount != 1) {
+                            throw new OID4VCIException(
+                                    OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                                    "Exactly one of 'kid', 'jwk', or 'x5c' must identify the proof key.");
+                        }
+                        if (proofKeyId != null) {
+                            ProofKeyResolver.ResolvedProofKey resolved = proofKeyResolver
+                                    .orElseThrow(() -> new OID4VCIException(
+                                            OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                                            "No proof key resolver is configured for 'kid'."))
+                                    .resolve(proofKeyId);
+                            proofSubjectDid = resolved.subjectDid();
+                            proofJwk = resolved.publicJwk();
+                        } else if (signedJWT.getHeader().getJWK() != null) {
+                            proofJwk = signedJWT.getHeader().getJWK().toJSONObject();
+                        }
+                        if (proofSubjectDid != null) {
+                            if (subjectDid != null && !subjectDid.equals(proofSubjectDid)) {
+                                throw new OID4VCIException(
+                                        OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                                        "All proof JWTs must use the same holder DID.");
+                            }
+                            subjectDid = proofSubjectDid;
+                        }
                         
-                        // Extract Wallet Public Key (JWK) from Header
-                        if (signedJWT.getHeader().getJWK() != null) {
-                            Map<String, Object> jwk = signedJWT.getHeader().getJWK().toJSONObject();
-                            logger.info("Extracted JWK from proof header: {}", jwk);
-                            proofJwks.add(jwk);
+                        // Preserve the verified Holder key for credential key binding.
+                        if (proofJwk != null) {
+                            logger.info("Resolved JWK for proof header key");
+                            proofJwks.add(proofJwk);
                         }
 
                         String nonceFromProof = signedJWT.getJWTClaimsSet().getStringClaim("nonce");
@@ -342,11 +392,7 @@ public class CredentialService {
                             }
                         }
 
-                        handleJwtSignatureVerification(jwtStr, signedJWT);
-                    }
-                    if (verifiedNonce != null) {
-                        logger.info("Removing verified c_nonce after processing all proofs: {}", verifiedNonce);
-                        cNonceStore.remove(verifiedNonce);
+                        handleJwtSignatureVerification(jwtStr, signedJWT, proofJwk);
                     }
                 }
                 else if (hasDiVp) {
@@ -393,14 +439,20 @@ public class CredentialService {
                 throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_ISSUE_USER_NOT_FOUND, "User ID (sub) is missing from the access token.");
             }
 
-            CredentialConfigurationDefinition credentialConfigurationDefinition = resolveCredentialConfiguration(
-                    credentialConfigurationId, credentialIdentifier);
-            String credentialType = resolveCredentialType(credentialConfigurationDefinition, credentialIdentifier);
-
-            logger.info("Resolved credential config: configId={}, format={}, credentialType={}",
-                    credentialConfigurationDefinition.configId(),
-                    credentialConfigurationDefinition.format(),
-                    credentialType);
+            if (isStatusEnabledFormat(credentialConfigurationDefinition.format())
+                    && (subjectDid == null || subjectDid.isBlank())) {
+                throw new OID4VCIException(
+                        OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                        "A DID 'kid' is required for status-enabled credentials.");
+            }
+            if (verifiedNonce != null) {
+                logger.info("Consuming verified c_nonce after proof and holder validation");
+                if (!cNonceStore.consume(verifiedNonce)) {
+                    throw new OID4VCIException(
+                            OID4VCIErrorCode.ERR_CODE_PROOF_INVALID_NONCE,
+                            "c_nonce was already consumed or expired.");
+                }
+            }
 
             CredentialResponse response = new CredentialResponse();
             List<Credential> credentialList = new ArrayList<>();
@@ -416,7 +468,8 @@ public class CredentialService {
                     IssuerKeyInfo keyInfo = keyDataProvider.getKeyInfo(userId, credentialType);
 
                     Optional<CredentialStatusAllocation> statusAllocation =
-                            allocateCredentialStatus(userId, credentialConfigurationDefinition);
+                            allocateCredentialStatus(userId, subjectDid,
+                                    credentialConfigurationDefinition);
 
                     if (proofJwk != null) {
                         keyInfo.setProofJwk(proofJwk);
@@ -467,6 +520,7 @@ public class CredentialService {
 
     private Optional<CredentialStatusAllocation> allocateCredentialStatus(
             String userId,
+            String subjectDid,
             CredentialConfigurationDefinition definition) throws OID4VCIException {
         if (!definition.format().startsWith("dc+sd-jwt")
                 && !definition.format().startsWith("mso_mdoc")) {
@@ -476,7 +530,12 @@ public class CredentialService {
             return Optional.empty();
         }
         return credentialStatusLifecycle.orElseThrow().allocate(
-                userId, definition.configId(), definition.format());
+                userId, subjectDid, definition.configId(), definition.format());
+    }
+
+    private boolean isStatusEnabledFormat(String format) {
+        return format != null && (format.startsWith("dc+sd-jwt")
+                || format.startsWith("mso_mdoc"));
     }
 
     private void markStatusIssuanceFailed(
@@ -698,12 +757,46 @@ public class CredentialService {
         return UUID.randomUUID().toString();
     }
 
-    private void handleJwtSignatureVerification(String jwt, SignedJWT signedJWT) throws OID4VCIException {
+    private void handleJwtSignatureVerification(
+            String jwt, SignedJWT signedJWT, Map<String, Object> proofJwk)
+            throws OID4VCIException {
         JWSHeader header = signedJWT.getHeader();
         if (header.getX509CertChain() != null && !header.getX509CertChain().isEmpty()) {
             verifyProofWithX5c(jwt, header, signedJWT);
-        } else if (header.getKeyID() != null) {
-            // TODO: DID(KeyID)를 이용한 검증 로직 수행
+        } else if (proofJwk != null) {
+            verifyProofWithJwk(signedJWT, proofJwk);
+        } else {
+            throw new OID4VCIException(
+                    OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                    "The proof JWT does not identify a verification key.");
+        }
+    }
+
+    private void verifyProofWithJwk(SignedJWT signedJwt, Map<String, Object> proofJwk)
+            throws OID4VCIException {
+        try {
+            JWK jwk = JWK.parse(proofJwk);
+            JWSVerifier verifier;
+            if (jwk instanceof ECKey ecKey) {
+                verifier = new ECDSAVerifier(ecKey.toECPublicKey());
+            } else if (jwk instanceof RSAKey rsaKey) {
+                verifier = new RSASSAVerifier(rsaKey.toRSAPublicKey());
+            } else {
+                throw new OID4VCIException(
+                        OID4VCIErrorCode.ERR_CODE_JWS_UNSUPPORTED_ALGORITHM,
+                        "Unsupported proof key type.");
+            }
+            if (!signedJwt.verify(verifier)) {
+                throw new OID4VCIException(
+                        OID4VCIErrorCode.ERR_CODE_JWS_VERIFY_FAILED,
+                        "Proof JWT signature verification failed.");
+            }
+        } catch (OID4VCIException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new OID4VCIException(
+                    OID4VCIErrorCode.ERR_CODE_JWS_VERIFY_FAILED,
+                    "Proof JWT signature verification failed.", exception);
         }
     }
     private void verifyProofWithX5c(String jwtString, JWSHeader header, SignedJWT signedJWT) throws OID4VCIException {

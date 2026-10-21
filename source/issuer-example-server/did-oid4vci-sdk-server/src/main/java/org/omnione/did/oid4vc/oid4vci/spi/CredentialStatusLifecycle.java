@@ -25,6 +25,17 @@ public interface CredentialStatusLifecycle {
             throws OID4VCIException;
 
     /**
+     * Allocates a status reference while preserving the DID proven by the holder at issuance.
+     * Existing adapters remain source compatible and may opt into DID persistence by overriding
+     * this method.
+     */
+    default Optional<CredentialStatusAllocation> allocate(
+            String userId, String subjectDid, String configId, String format)
+            throws OID4VCIException {
+        return allocate(userId, configId, format);
+    }
+
+    /**
      * Completes a previously allocated issuance after credential generation and verification.
      */
     void markIssued(String issuanceId, Object credential) throws OID4VCIException;

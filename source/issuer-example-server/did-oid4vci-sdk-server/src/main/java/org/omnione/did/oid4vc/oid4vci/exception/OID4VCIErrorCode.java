@@ -82,6 +82,17 @@ public enum OID4VCIErrorCode implements OID4VCIErrorCodeInterface {
     ERR_CODE_STATUS_LIST_CONFLICT(
             ERR_CODE_STATUS_LIST_BASE, "005", "Status List operation conflict", 409),
 
+    // Credential Revocation (08)
+    ERR_CODE_REVOCATION_BASE(ERR_CODE_OID4VCI_BASE, "08", ""),
+    ERR_CODE_REVOCATION_INVALID_REQUEST(
+            ERR_CODE_REVOCATION_BASE, "000", "Invalid credential revocation request"),
+    ERR_CODE_REVOCATION_INVALID_TOKEN(
+            ERR_CODE_REVOCATION_BASE, "001", "Invalid credential revocation token"),
+    ERR_CODE_REVOCATION_TOKEN_EXPIRED(
+            ERR_CODE_REVOCATION_BASE, "002", "Credential revocation token has expired"),
+    ERR_CODE_REVOCATION_KEY_RESOLUTION_FAILED(
+            ERR_CODE_REVOCATION_BASE, "003", "Failed to resolve the revocation verification key"),
+
     // General (99)
     ERR_CODE_GENERAL_BASE(ERR_CODE_OID4VCI_BASE, "99", ""),
     ERR_CODE_GENERAL_INVALID_PARAMETER(ERR_CODE_GENERAL_BASE, "000", "Invalid parameter"),
