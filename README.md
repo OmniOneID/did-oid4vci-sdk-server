@@ -49,13 +49,15 @@ did-oid4vci-sdk-server
 │       ├── OID4VCI_SDK-SERVER_API_ko.md
 │       ├── OID4VCI_SDK-INTEGRATION_GUIDE.md
 │       ├── OID4VCI_SDK-INTEGRATION_GUIDE_ko.md
-│       ├── OID4VCISDKError.md
-│       └── VCISSUEError.md
+│       └── OID4VCISDKError.md
 └── source
-    └── issuer-example-server
-        ├── did-oid4vci-sdk-server
-        ├── did-oid4vc-authorization-sdk-server
-        └── src
+    ├── issuer-example-server
+    │   ├── did-oid4vci-sdk-server
+    │   ├── did-oid4vc-authorization-sdk-server
+    │   ├── cert
+    │   ├── metadata
+    │   └── src
+    └── release
 ```
 
 <br/>
@@ -65,6 +67,7 @@ Description of each folder and file:
 | Name | Description |
 |------|-------------|
 | CHANGELOG.md | Version-specific changes for the project |
+| CLA.md | Contributor License Agreement |
 | CODE_OF_CONDUCT.md | Contributor code of conduct |
 | CONTRIBUTING.md | Contribution guidelines and procedures |
 | LICENSE | License |
@@ -78,7 +81,10 @@ Description of each folder and file:
 | ┖ issuer-example-server | Issuer example server source code |
 | &nbsp;&nbsp;&nbsp;┖ did-oid4vci-sdk-server | OID4VCI SDK server source code |
 | &nbsp;&nbsp;&nbsp;┖ did-oid4vc-authorization-sdk-server | Authorization SDK server source code |
+| &nbsp;&nbsp;&nbsp;┖ cert | Sample certificates (root CA, intermediate, issuer, holder) used by the example server |
+| &nbsp;&nbsp;&nbsp;┖ metadata | Sample Credential Issuer metadata files |
 | &nbsp;&nbsp;&nbsp;┖ src | Example server application source code |
+| ┖ release | Prebuilt OID4VCI SDK and Authorization SDK jar files |
 
 <br/>
 

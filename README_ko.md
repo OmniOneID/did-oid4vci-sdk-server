@@ -49,13 +49,15 @@ did-oid4vci-sdk-server
 │       ├── OID4VCI_SDK-SERVER_API_ko.md
 │       ├── OID4VCI_SDK-INTEGRATION_GUIDE.md
 │       ├── OID4VCI_SDK-INTEGRATION_GUIDE_ko.md
-│       ├── OID4VCISDKError.md
-│       └── VCISSUEError.md
+│       └── OID4VCISDKError.md
 └── source
-    └── issuer-example-server
-        ├── did-oid4vci-sdk-server
-        ├── did-oid4vc-authorization-sdk-server
-        └── src
+    ├── issuer-example-server
+    │   ├── did-oid4vci-sdk-server
+    │   ├── did-oid4vc-authorization-sdk-server
+    │   ├── cert
+    │   ├── metadata
+    │   └── src
+    └── release
 ```
 
 <br/>
@@ -65,6 +67,7 @@ did-oid4vci-sdk-server
 | 이름 | 설명 |
 |------|-------------|
 | CHANGELOG.md | 프로젝트의 버전별 변경 사항 |
+| CLA.md | 기여자 라이선스 동의서 |
 | CODE_OF_CONDUCT.md | 기여자 행동 강령 |
 | CONTRIBUTING.md | 기여 가이드라인 및 절차 |
 | LICENSE | 라이선스 |
@@ -78,7 +81,10 @@ did-oid4vci-sdk-server
 | ┖ issuer-example-server | Issuer 예제 서버 소스 코드 |
 | &nbsp;&nbsp;&nbsp;┖ did-oid4vci-sdk-server | OID4VCI SDK 서버 소스 코드 |
 | &nbsp;&nbsp;&nbsp;┖ did-oid4vc-authorization-sdk-server | Authorization SDK 서버 소스 코드 |
+| &nbsp;&nbsp;&nbsp;┖ cert | 예제 서버에서 사용하는 샘플 인증서 (Root CA, 중간 CA, Issuer, Holder) |
+| &nbsp;&nbsp;&nbsp;┖ metadata | 샘플 Credential Issuer 메타데이터 파일 |
 | &nbsp;&nbsp;&nbsp;┖ src | 예제 서버 애플리케이션 소스 코드 |
+| ┖ release | 사전 빌드된 OID4VCI SDK 및 Authorization SDK jar 파일 |
 
 <br/>
 
@@ -100,7 +106,7 @@ OID4VCI SDK 서버 통합에 대한 자세한 내용은 아래 가이드를 참�
 ## Change Log
 
 Change Log에는 버전별 변경 사항과 업데이트가 자세히 기록되어 있습니다. 다음에서 확인할 수 있습니다:
-- [Change Log](./CHANGELOG.md):
+- [Change Log](./CHANGELOG.md)
 
 ## 기여
 

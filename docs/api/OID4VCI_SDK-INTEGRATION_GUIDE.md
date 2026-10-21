@@ -9,7 +9,10 @@ In addition, for the latest SDK version, it is recommended to validate the integ
 3. Configure the issuer, authorization, database, and wallet property files.
 4. Prepare the Issuer metadata.
 5. Implement the application server components and DB mode components.
-6. Set `issuer.sdk.config-source.type` and verify the issuance flow.
+6. Implement a `ProofKeyResolver` that resolves Holder DID proof keys (required for `dc+sd-jwt*` and `mso_mdoc*` formats, see 10).
+7. Outside the `local` profile, provide the Token Status List beans and properties (see 9).
+8. Set `issuer.sdk.config-source.type` and verify the issuance flow.
+9. If needed, make c_nonce consumption atomic (see 11) and expose a credential revocation endpoint (see 12).
 
 ---
 
@@ -33,6 +36,9 @@ Place the prepared SDK and related library JAR files in the project's `libs` dir
 *   `libs/did-sdk-common-x.x.x.jar`
 *   `libs/opendid-vc-sdk-x.x.x.jar`
 
+*   The formatter, SD-JWT, and mdoc JARs must be status-aware builds. The SDK passes the allocated status reference to the generator through `org.omnione.did.oid4vc.formatter.oid4vci.generator.dto.CredentialStatusInfo` and `VcGenerator.generate(claims, keyInfo, CredentialStatusInfo)`; builds without this API cannot be used with this SDK version.
+*   The formatter JAR registers the format IDs `open-did-vc`, `dc+sd-jwt`, `dc+sd-jwt-did`, `mso_mdoc`, and `mso_mdoc-did` (see 1.2).
+
 
 ### 0.3 Dependency Configuration (`build.gradle`)
 Include all JAR files in the `libs` directory as dependencies.
@@ -49,6 +55,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
+    // Actuator / Micrometer (Status List metrics, /actuator endpoints)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
     
     // DB & Migration
     runtimeOnly 'org.postgresql:postgresql'
@@ -100,7 +108,6 @@ issuer:
   data-dir: /path/to/data # Directory containing metadata and certificates
   metadata-file-path: metadata/issuer_meta_univ.json # Metadata file path (relative to data-dir)
   # Certificate files and paths for x5c proof verification
-  root-ca-file-name: rootCA.crt 
   root-ca-file-name: cert/rootCA.crt
   issuer-cert-file-name: cert/issuer.crt
   intermediate-cert-file-name: cert/intermediate.crt
@@ -119,12 +126,12 @@ issuer:
         identifiers:
           - NationalID
           - PID
-      VerifiableIdSDCert:
-        format: dc+sd-jwt-cert
+      VerifiableIdSDDid:
+        format: dc+sd-jwt-did
         identifiers:
-          - NationalIDCert
+          - NationalIDWithDID
       mDoc:
-        format: mso-mdoc
+        format: mso_mdoc
         identifiers:
           - mDL
           - mDocPID
@@ -158,12 +165,17 @@ Possible values for `issuer.sdk.config-source.priority`:
 - `db-first`
 - `yaml-first`
 
-The `format` value must exactly match one of the values supported by the SDK. For example:
+The `format` value must exactly match one of the format IDs registered by the formatter JAR:
 
-- `open-did-vc`
-- `dc+sd-jwt`
-- `dc+sd-jwt-did`
-- `mso-mdoc`
+- `open-did-vc`: OpenDID VC
+- `dc+sd-jwt`: SD-JWT VC signed with the issuer certificate chain (`x5c`)
+- `dc+sd-jwt-did`: SD-JWT VC whose issuer key is identified by the issuer DID (`kid`)
+- `mso_mdoc`: ISO mdoc signed with the issuer certificate chain
+- `mso_mdoc-did`: ISO mdoc signed with the issuer DID key (requires a `CompactSigner`)
+
+Any other value (for example the former `mso-mdoc` or `dc+sd-jwt-cert`) has no registered generator, and issuance fails with `SSDKOVC02001`.
+
+`dc+sd-jwt*` and `mso_mdoc*` formats are status-enabled: they require a proof JWT whose `kid` is a Holder DID URL, resolved by a `ProofKeyResolver` bean (see 10), and they receive a Token Status List reference when a `CredentialStatusLifecycle` bean is registered (see 9).
 
 ### 1.3 `application-authorization-server.yml`
 Define settings related to the Authorization Server. (OAuth2 client and integration settings)
@@ -221,6 +233,8 @@ oid4vc:
       issuer-server:
         url: ${issuer.base-url}
 ```
+
+*   A `pre-authorized_code` token request (`POST /oauth2/token`) may omit both `client_id` and the `Authorization` header. The Authorization SDK then authenticates it as the first of the `android`, `ios`, `android-openid`, and `ios-openid` clients that is registered with the `none` client authentication method and the pre-authorized code grant.
 
 ### 1.4 `application-database.yml`
 Configure database connection information.
@@ -299,6 +313,61 @@ Example:
 }
 ```
 
+### 2.2 Optional Metadata Fields
+The SDK reads the metadata file into `IssuerMetadataResponse` and serves it as is at `/.well-known/openid-credential-issuer` (fields without a value are omitted). Besides the required items above, the following optional items change SDK behavior. For the full field list of `IssuerMetadataResponse`, see [OID4VCI_SDK-SERVER_API.md 3.4](OID4VCI_SDK-SERVER_API.md#34-issuermetadataresponse).
+
+```json
+{
+  "credential_issuer": "http://10.48.17.124:8082",
+  "authorization_servers": ["http://10.48.17.124:8082"],
+  "credential_endpoint": "http://10.48.17.124:8082/credential",
+  "nonce_endpoint": "http://10.48.17.124:8082/nonce",
+  "credential_revocation_endpoint": "http://10.48.17.124:8082/credential-lifecycle/revoke",
+  "credential_response_encryption": {
+    "encryption_required": true,
+    "alg_values_supported": ["ECDH-ES", "ECDH-ES+A256KW"],
+    "enc_values_supported": ["A256GCM"]
+  },
+  ...
+}
+```
+
+**1. `credential_response_encryption` (JWE credential response)**
+
+| Field | Description |
+|-------|-------------|
+| `encryption_required` | When `true`, every credential response is encrypted. When `false` or when the object is absent, the response is plain JSON even if the Wallet requests encryption |
+| `alg_values_supported` | Accepted key management algorithms. The SDK supports `ECDH-ES` and `ECDH-ES+A256KW` |
+| `enc_values_supported` | Accepted content encryption algorithms. The SDK supports `A256GCM` |
+
+When encryption is required, the Wallet must send `credential_response_encryption` in the credential request.
+
+```json
+{
+  "credential_configuration_id": "VerifiableIdSD",
+  "proofs": { "jwt": ["eyJ..."] },
+  "credential_response_encryption": {
+    "jwk": { "kty": "EC", "crv": "P-256", "x": "...", "y": "...", "kid": "wallet-enc-1" },
+    "alg": "ECDH-ES",
+    "enc": "A256GCM"
+  }
+}
+```
+
+- `jwk` is required and must be an EC public key. Its `kid`, if present, is copied into the JWE header.
+- When `alg` is omitted, the SDK uses the `alg` of the JWK; otherwise it prefers `ECDH-ES+A256KW`, then `ECDH-ES`, among `alg_values_supported`. When `enc` is omitted, `A256GCM` is used.
+- A missing or non-EC `jwk`, a value that is not listed in `alg_values_supported`/`enc_values_supported`, or an unsupported algorithm is rejected with `SSDKOVC02000`.
+- `CredentialService.issueCredential` then returns a compact JWE `String` instead of a `CredentialResponse` object (see 4).
+- The top-level keys used by older sample metadata files (`credential_response_encryption_alg_values_supported`, `credential_response_encryption_enc_values_supported`, `require_credential_response_encryption`) are not read by the SDK.
+
+**2. `credential_revocation_endpoint`**
+
+An OpenDID extension that tells the Wallet where to send a holder-initiated credential revocation request. The SDK only carries this field in `IssuerMetadataResponse` and publishes it with the rest of the metadata; it does not register a controller for it. The application server implements the endpoint (see 12).
+
+**3. `credential_request_encryption`**
+
+This object is only published as metadata. The SDK does not decrypt encrypted credential requests, so keep its `encryption_required` set to `false`.
+
 ---
 
 ## 3. Config Development
@@ -311,10 +380,15 @@ Configure access token validation logic through OAuth2 Resource Server settings.
 @EnableWebSecurity
 public class IssuerSecurityConfig {
     @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .securityMatcher("/credential/**", "/credential-offer/**", "/deferred_credential", "/nonce", "/notification", "/.well-known/**", "/qr-data/**", "/oid4vci/**", "/get-credential-identifier", "/metadata-page", "/api/metadata/**", "/claims-page", "/api/claims/**")
+                .securityMatcher("/credential/**", "/credential-offer/**", "/deferred_credential", "/nonce", "/notification", "/.well-known/**", "/qr-data/**", "/oid4vci/**", "/get-credential-identifier", "/metadata-page", "/api/metadata/**", "/claims-page", "/api/claims/**", "/status-lists/**", "/admin/credentials", "/admin/credentials/**", "/admin/status-lists/**", "/actuator/**")
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/admin/credentials", "/admin/credentials/**").hasAuthority("SCOPE_credential_admin")
+                        .requestMatchers("/admin/status-lists/**").hasAuthority("SCOPE_credential_admin")
+                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").hasAuthority("SCOPE_credential_admin")
                         .requestMatchers("/credential/**").authenticated()
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
@@ -323,6 +397,10 @@ public class IssuerSecurityConfig {
     }
 }
 ```
+
+*   `@Order(2)` places this chain between the Authorization SDK's authorization server chain (`@Order(1)`) and its default login chain (`@Order(3)`).
+*   `/status-lists/**` is public. The management endpoints and the Actuator endpoints other than `/actuator/health` require an access token with the `credential_admin` scope (see 9.3).
+*   When you expose a credential revocation endpoint, add its path to `securityMatcher` and allow it without an access token (see 12.2).
 
 ### 3.2 Request Mapping (Dynamic Mapping)
 Read the URLs defined in the metadata and dynamically connect them to controller methods.
@@ -344,7 +422,7 @@ public class IssuerEndpointConfig {
              // Read metadata URLs and map them to controller methods
             IssuerMetadataResponse metadata = credentialService.getIssuerMetadata();
 
-            registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class);
+            registerEndpoint(metadata.getCredentialOfferEndpoint(), RequestMethod.GET, "getCredentialOffer", String.class, String.class);
             registerEndpoint(metadata.getCredentialEndpoint(), RequestMethod.POST, "issueCredential", CredentialRequest.class, Jwt.class);
             registerEndpoint(metadata.getNonceEndpoint(), RequestMethod.POST, "handleNonce");
             registerEndpoint(metadata.getDeferredCredentialEndpoint(), RequestMethod.POST, "getDeferredCredential", DeferredCredentialRequest.class, Jwt.class);
@@ -369,7 +447,7 @@ public class IssuerEndpointConfig {
             }
 
             if ("getCredentialOffer".equals(methodName) && !path.contains("{")) {
-                path = path.endsWith("/") ? path + "{request_id}" : path + "/{request_id}";
+                path = path.endsWith("/") ? path + "{request_id}/{configuration_id}" : path + "/{request_id}/{configuration_id}";
             }
 
             Method method = CredentialIssuanceController.class.getMethod(methodName, parameterTypes);
@@ -395,7 +473,6 @@ Implement a controller that calls the SDK's `CredentialService` to handle the ac
 
 ```java
 @RestController
-@RequiredArgsConstructor
 public class CredentialIssuanceController {
 
     private final CredentialService credentialService;
@@ -418,6 +495,7 @@ public class CredentialIssuanceController {
 
     public ResponseEntity<Object> issueCredential(@RequestBody CredentialRequest request,
             @AuthenticationPrincipal Jwt accessToken) throws OID4VCIException {
+        // CredentialResponse, DeferredIssuanceResponse, or a compact JWE String (see 2.2)
         Object response = credentialService.issueCredential(request, accessToken);
         if (response instanceof DeferredIssuanceResponse) {
             return ResponseEntity.accepted().body(response);
@@ -426,7 +504,7 @@ public class CredentialIssuanceController {
         }
     }
 
-    public CredentialResponse getDeferredCredential(@RequestBody DeferredCredentialRequest request,
+    public Object getDeferredCredential(@RequestBody DeferredCredentialRequest request,
             @AuthenticationPrincipal Jwt accessToken) throws OID4VCIException {
         return credentialService.getDeferredCredential(request.getTransactionId(), accessToken);
     }
@@ -442,6 +520,8 @@ public class CredentialIssuanceController {
 ```
 
 *  The `IssuanceGatewayController`, `MetadataController`, and `UserClaimsController` implemented in the sample are controllers configured for testing purposes. Adjust the implementation as needed for your actual environment.
+*  When the metadata requires response encryption, `issueCredential` and `getDeferredCredential` return the compact JWE `String`. The example controller returns it as is; OID4VCI defines the media type `application/jwt` for an encrypted credential response, so set that content type if your Wallet checks it.
+*  `OID4VCIException` thrown from a controller is converted by the SDK's `GlobalExceptionHandler` into `{timestamp, status, error, message, path}`, where `error` is the SDK error code and the HTTP status comes from the error code (400 by default; see `OID4VCISDKError.md`).
 
 ---
 
@@ -474,9 +554,12 @@ Use `src/main/resources/db/changelog/master.xml` as the entry point for managing
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
 
   <include file="./set.0/project-init_oid4vc.xml" relativeToChangelogFile="true" />
+  <include file="./set.1/credential-status-list.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>
 ```
+
+`set.1/credential-status-list.xml` creates the Token Status List tables (`t_oid4vc_status_list`, `t_oid4vc_credential_issuance`, `t_oid4vc_credential_status_history`, `t_oid4vc_status_list_bootstrap_lock`) used by the example server's status components (see 9).
 
 **set.0/project-init_oid4vc.xml:** (table creation example)
 ```xml
@@ -562,10 +645,14 @@ public class JpaCredentialOfferStore implements CredentialOfferStore {
 }
 ```
 
-**Note: If you want to build a test environment without DB configuration, you can run the server without DB integration by simply commenting out the following settings, without implementing separate DB logic in the application server.*
+**Note: If you want to build a test environment without DB configuration, you can run the server without DB integration by activating the `local` profile, without implementing separate DB logic in the application server.*
+
+- The JPA stores are created only when `spring.datasource.url` is set (`@ConditionalOnProperty`). Without them, the SDK registers the in-memory stores (`InMemoryCredentialOfferStore`, `InMemorySessionStore`, `InMemoryCNonceStore`).
+- The Token Status List services and endpoints are annotated with `@Profile("!local")`: the SDK's `StatusListController` and `DefaultStatusListTokenService`, and the example server's JPA status adapters (including `JpaCredentialStatusLifecycle`), `StatusListBootstrap`, `StatusListExpirationJob`, management controllers, and `JpaAuditingConfig`. With the `local` profile, `/status-lists/**` and `/admin/**` are not available and SD-JWT/mdoc credentials are issued without a status reference.
+- The Holder DID `kid` requirement for `dc+sd-jwt*` and `mso_mdoc*` still applies in the `local` profile, so a `ProofKeyResolver` bean is still required for those formats (see 10).
 
 ```java
-// IssuerApplication.java
+// IssuerApplication.java (no JPA annotations)
 
 @SpringBootApplication(scanBasePackages = {
 		"com.example.did.oid4vc.issuer",
@@ -576,17 +663,7 @@ public class JpaCredentialOfferStore implements CredentialOfferStore {
 		"com.example.did.oid4vc.issuer",
 		"org.omnione.did.oid4vc.oid4vci"
 })
-///////////////// comment out //////////////////////
-// @EnableJpaAuditing
-// @EnableJpaRepositories(basePackages = {
-// 		"com.example.did.oid4vc.issuer.db.repository",
-// 		"org.omnione.did.oid4vc.oid4vci"
-// })
-// @EntityScan(basePackages = {
-// 		"com.example.did.oid4vc.issuer.db.entity",
-// 		"org.omnione.did.oid4vc.oid4vci"
-// })
-///////////////// comment out //////////////////////
+@EnableScheduling
 @EnableConfigurationProperties({IssuerProperties.class, WalletProperty.class})
 public class IssuerApplication {
 
@@ -597,7 +674,16 @@ public class IssuerApplication {
 }
 
 
-// applicaiton.yml
+// JpaAuditingConfig.java (JPA auditing only outside the local profile)
+
+@Configuration
+@EnableJpaAuditing
+@Profile("!local")
+public class JpaAuditingConfig {
+}
+
+
+// application-local.yml
 
 spring:
 ///////////////// add DB exclusions //////////////////////
@@ -713,16 +799,16 @@ values
   ('StudentID', 'open-did-vc', 'UCR', true),
   ('VerifiableIdSD', 'dc+sd-jwt', 'NationalID', true),
   ('VerifiableIdSD', 'dc+sd-jwt', 'PID', true),
-  ('VerifiableIdSDCert', 'dc+sd-jwt-did', 'NationalIDWithDID', true),
-  ('mDoc', 'mso-mdoc', 'mDL', true),
-  ('mDoc', 'mso-mdoc', 'mDocPID', true);
+  ('VerifiableIdSDDid', 'dc+sd-jwt-did', 'NationalIDWithDID', true),
+  ('mDoc', 'mso_mdoc', 'mDL', true),
+  ('mDoc', 'mso_mdoc', 'mDocPID', true);
 ```
 
 ---
 
 ## 6. Provider Development
 
-Implement providers that supply user information and cryptographic keys required for issuance.
+Implement providers that supply user information and cryptographic keys required for issuance. To issue `dc+sd-jwt*` and `mso_mdoc*` credentials, also implement a `ProofKeyResolver` that resolves the Holder DID key of the proof (see 10).
 
 ### 6.1 UserDataProvider
 Return claim information to be included in the VC based on the user ID (Subject). You can configure it to prioritize dynamic data by integrating with `UserClaimsStore`.
@@ -763,7 +849,9 @@ public class MockKeyDataProvider implements KeyDataProvider {
         WalletManagerInterface finalWalletManager = walletManager;
         CompactSigner signer = (keyId, hash) -> {
             try {
-                return finalWalletManager.generateCompactSignatureFromHash(keyId, hash);
+                byte[] signature = finalWalletManager.generateCompactSignatureFromHash(keyId, hash);
+                // 65 bytes -> 64 bytes (r||s), required for ES256 (e.g. Status List Token)
+                return SignatureUtil.convertSignature(signature);
             } catch (WalletException e) {
                 throw new RuntimeException(e);
             }
@@ -780,6 +868,9 @@ public class MockKeyDataProvider implements KeyDataProvider {
     }
 }
 ```
+
+*  `SignatureUtil` is `org.omnione.did.oid4vc.formatter.util.SignatureUtil` from the formatter JAR.
+*  Outside the `local` profile, the SDK also calls `getKeyInfo("status-list", "StatusList")` to sign Status List Tokens. Return a `Secp256r1` key with a `CompactSigner` and an `issuerKid` for that call as well (see 9.1).
 
 ---
 
@@ -828,6 +919,8 @@ public class IssuanceGatewayController {
     }
 }
 ```
+
+*  `generateCredentialOfferUri` also has an overload with a trailing `boolean txCodeRequired`. The five-argument version passes `true`; pass `false` to issue a pre-authorized offer without a transaction code.
 
 ### 7.2 View Template (`issue_credential.html`)
 Create `issue_credential.html` under `src/main/resources/templates/`. The example server already includes this template and returns the matching `issue_credential` view name.
@@ -892,10 +985,100 @@ issuer:
 
 ## 9. Token Status List Integration
 
-The example server persists credential lifecycle and Token Status List data with
-JPA. Include `set.1/credential-status-list.xml` from the Liquibase master
-changelog and provide the SDK with a `CredentialStatusLifecycle` bean. When the
-bean is absent, SD-JWT and mdoc issuance continues without a status reference.
+For `dc+sd-jwt*` and `mso_mdoc*` credentials, the SDK allocates a Token Status
+List entry before generation, embeds the status reference in the issuer-signed
+credential, and publishes the signed Status List Token. The example server
+persists credential lifecycle and Token Status List data with JPA. Include
+`set.1/credential-status-list.xml` from the Liquibase master changelog (see 5.1).
+
+### 9.1 Profiles and Required Beans
+
+The status services and endpoints of the SDK (`StatusListController`,
+`DefaultStatusListTokenService`) and all status components of the example server
+are annotated with `@Profile("!local")`. With the `local` profile they are not
+created, and SD-JWT and mdoc credentials are issued without a status reference
+(see 5.2). `CompactStatusListJwtSigner` and `TokenStatusListEncoder` are plain
+`@Component`s that are registered in every profile.
+
+Outside the `local` profile, provide the following beans.
+
+| Bean | Required | Description |
+|------|:--------:|-------------|
+| `StatusListSnapshotSource` | Y | Returns the descriptor and allocated statuses of a list by ID. `DefaultStatusListTokenService` depends on it and the SDK has no default implementation, so the application fails to start without it, even with `issuer.status-list.endpoint-enabled=false`. Example: `JpaStatusListSnapshotSource` |
+| `KeyDataProvider` | Y | Must also answer `getKeyInfo("status-list", "StatusList")` for Status List Token signing (see below) |
+| `CredentialStatusLifecycle` | N | Allocates a status entry and records `ISSUED`/`FAILED`. Without it, credentials are issued without a status reference. Example: `JpaCredentialStatusLifecycle` |
+| `StatusListJwtSigner`, `StatusListEncoder` | N | The SDK provides `CompactStatusListJwtSigner` and `TokenStatusListEncoder` without a missing-bean condition, so mark a replacement bean `@Primary` |
+| `Clock` | N | The SDK registers `Clock.systemUTC()` when no `Clock` bean exists |
+
+`StatusListSnapshotSource` is a functional interface. It returns a
+`StatusListSnapshot` made of a `StatusListDescriptor` (`id`, absolute `uri`,
+`format`, `signingKeyId`, `bits`, `capacity`, `ttlSeconds`, `version`) and a map
+of allocated index to status value.
+
+```java
+@FunctionalInterface
+public interface StatusListSnapshotSource {
+    Optional<StatusListSnapshot> findById(String listId);
+}
+```
+
+**Status List signing key**
+
+`CompactStatusListJwtSigner` calls `KeyDataProvider.getKeyInfo("status-list", "StatusList")`
+and builds an ES256 JWT with the header `typ: statuslist+jwt`. The returned
+`IssuerKeyInfo` must contain:
+
+- `issuerKeyAlgorithm`: `Secp256r1` (any other value fails with `SSDKOVC04003`)
+- `compactSigner`: called with the list's `signingKeyId` (for example `assert`) and the SHA-256 digest of the signing input; it must return a 64-byte `r||s` signature
+- `issuerKid`: written as the JWT `kid` header
+
+The `MockKeyDataProvider` in 6.2 returns such a key for every credential type.
+If your provider branches on `credentialType`, add a case for `StatusList`.
+
+**`CredentialStatusLifecycle`**
+
+```java
+public interface CredentialStatusLifecycle {
+
+    Optional<CredentialStatusAllocation> allocate(String userId, String configId, String format)
+            throws OID4VCIException;
+
+    // Called by the SDK. subjectDid is the Holder DID proven by the proof 'kid'.
+    default Optional<CredentialStatusAllocation> allocate(
+            String userId, String subjectDid, String configId, String format)
+            throws OID4VCIException {
+        return allocate(userId, configId, format);
+    }
+
+    void markIssued(String issuanceId, Object credential) throws OID4VCIException;
+
+    void markFailed(String issuanceId, String failureCode, String failureMessage)
+            throws OID4VCIException;
+}
+```
+
+- The SDK calls the four-argument `allocate` for each credential. Its default implementation delegates to the three-argument method, so existing adapters keep working but discard the Holder DID.
+- To support holder-initiated revocation, override the four-argument method and store `subjectDid` with the issuance record (see 12.2). The example server's `JpaCredentialStatusLifecycle` implements only the three-argument method, so it does not store the Holder DID.
+- `CredentialStatusAllocation(issuanceId, uri, index)` requires a non-blank issuance ID, an absolute Status List URI, and `index >= 0`.
+- After generation the SDK calls `markIssued` (for SD-JWT, only after checking that the issuer-signed `status` claim matches the allocation). When generation, the status claim check, or `markIssued` fails, it calls `markFailed`. A failed allocation must not be reused.
+
+### 9.2 Configuration Properties
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `issuer.status-list.endpoint-enabled` | `true` | Registers `GET /status-lists/{listId}` (SDK) |
+| `issuer.status-list.bootstrap.enabled` | `true` | At startup, creates one Status List for each status-enabled format in the credential configurations that has no enabled list (example server) |
+| `issuer.status-list.bootstrap.signing-key-id` | `assert` | `signingKeyId` of the created list, passed to the `CompactSigner` |
+| `issuer.status-list.bootstrap.bits` | `2` | Bits per entry (`1`, `2`, `4`, or `8`). `SUSPENDED` (2) needs at least 2 bits |
+| `issuer.status-list.bootstrap.capacity` | `100000` | Number of entries |
+| `issuer.status-list.bootstrap.ttl-seconds` | `300` | Token `ttl`, `exp` offset, and `Cache-Control: max-age` |
+| `issuer.status-list.deactivation-cron` | `0 0 * * * *` | Schedule of `StatusListExpirationJob`, which deactivates lists that no longer contain an unexpired issued credential (example server) |
+| `management.endpoints.web.exposure.include` | - | The example server exposes `health,info,metrics` |
+
+- The bootstrap requires `issuer.base-url`. The created list URI is `{issuer.base-url}/status-lists/{id}`.
+- The Status List Token contains `sub` (list URI), `iat`, `exp` (`iat` + `ttl`), `ttl`, and `status_list` (`bits`, `lst`). Each generated token increments the Micrometer counter `oid4vc.status.token.generated` (tag `format`).
+
+### 9.3 Endpoints and Security
 
 The public protocol endpoint is:
 
@@ -910,8 +1093,19 @@ It can be disabled with:
 issuer.status-list.endpoint-enabled=false
 ```
 
+The example server provides the following management endpoints (not part of the SDK).
+
+| Method and path | Request body | Description |
+|-----------------|--------------|-------------|
+| `GET /admin/credentials/{issuanceId}` | - | Gets one issuance (`CredentialIssuanceView`) |
+| `GET /admin/credentials?userId=...` | - | Lists a user's issuances |
+| `GET /admin/credentials/{issuanceId}/status-history` | - | Gets the status history (`CredentialStatusHistoryView`) |
+| `PUT /admin/credentials/{issuanceId}/status` | `{"status", "reason"}` | Changes the credential status |
+| `POST /admin/status-lists/rotate` | `{"format", "listUri", "signingKeyId", "bits", "capacity", "ttlSeconds"}` | Disables every enabled list of the format and creates a new one. Returns `{listId, listUri, signingKeyId}` |
+| `POST /admin/status-lists/deactivate-expired` | - | Runs the expiration job immediately. Returns the deactivated list IDs |
+
 Protect `/admin/credentials/**`, `/admin/status-lists/**`, and non-health
-Actuator endpoints with the `credential_admin` scope. Enable scheduling when
+Actuator endpoints with the `credential_admin` scope (see 3.1). Enable scheduling when
 using the expiration job:
 
 ```java
@@ -921,7 +1115,465 @@ public class IssuerApplication {
 }
 ```
 
+### 9.4 Issuance Behavior
+
+- Status-enabled formats are those starting with `dc+sd-jwt` or `mso_mdoc`. `open-did-vc` never receives a status reference.
+- These formats require a proof whose `kid` is resolved to a Holder DID by a `ProofKeyResolver` bean, whether or not a `CredentialStatusLifecycle` bean is registered (see 10).
+- Allowed transitions (`CredentialStatusTransitionPolicy`): `VALID` -> `SUSPENDED` or `INVALID`, `SUSPENDED` -> `VALID` or `INVALID`. `INVALID` and `RESERVED` are terminal. Status values are encoded as `VALID`=0, `INVALID`=1, `SUSPENDED`=2, `RESERVED`=3.
+
 The issuer automatically allocates and signs status references for
-`dc+sd-jwt*` and `mso-mdoc*` formats. State-changing administration should use
+`dc+sd-jwt*` and `mso_mdoc*` formats. State-changing administration should use
 the management endpoints rather than modifying list bits directly so that
 transition rules and audit history remain consistent.
+
+---
+
+## 10. Holder DID Proof Key Resolution (`ProofKeyResolver`)
+
+When a proof JWT identifies its key with `kid`, the SDK delegates key lookup to a
+`ProofKeyResolver` bean (optional injection). Neither the SDK nor the example
+server ships an implementation. Until the application server registers one,
+`dc+sd-jwt*` and `mso_mdoc*` credentials cannot be issued. This includes every
+SD-JWT and mdoc configuration of the example server: `dc+sd-jwt-did` and
+`mso_mdoc-did` in `application-issuer-sdk.yml` (default `dev` profile), and
+`dc+sd-jwt-did` and `mso_mdoc` in `application-issuer-sdk-eudi.yml` (imported by the
+`local` profile). The latter also lists `dc+sd-jwt-cert`, which the formatter JAR
+does not register (see 1.2).
+
+```java
+public interface ProofKeyResolver {
+
+    ResolvedProofKey resolve(String keyId) throws OID4VCIException;
+
+    record ResolvedProofKey(String subjectDid, Map<String, Object> publicJwk) {
+    }
+}
+```
+
+- `keyId`: the `kid` header of the proof JWT (for example `did:omn:holder?versionId=1#pin`)
+- `subjectDid`: the Holder DID that controls the key (the DID URL without query and fragment)
+- `publicJwk`: the public key as a JWK map. The SDK verifies the proof signature with it (EC or RSA) and passes it to the generator as the holder binding key.
+- `CredentialService` receives the bean through optional setter injection (`@Autowired(required = false)`). Register exactly one `ProofKeyResolver` bean.
+- Return only keys that the DID authorizes (for example, keys referenced from `authentication`). When the key cannot be resolved, throw `OID4VCIException` (for example `ERR_CODE_PROOF_INVALID`); it is propagated to the Wallet.
+- For the SPI reference, see [OID4VCI_SDK-SERVER_API.md 2.7](OID4VCI_SDK-SERVER_API.md#27-proofkeyresolver).
+
+### 10.1 Proof Rules
+
+`CredentialService.issueCredential` applies the following rules to `proofs.jwt`.
+
+| Rule | Error |
+|------|-------|
+| Each proof JWT header contains exactly one of `kid`, `jwk`, or `x5c` | `SSDKOVC03000` |
+| A `kid` proof requires a `ProofKeyResolver` bean | `SSDKOVC03000` |
+| A `kid` or `jwk` proof is verified with the resolved or embedded EC/RSA key; an `x5c` proof is verified against the certificate chain and `issuer.root-ca-file-name` | `SSDKOVC04001`, `SSDKOVC04003`, `SSDKOVC03000` |
+| When several proofs are sent, every `kid` must resolve to the same Holder DID | `SSDKOVC03000` |
+| `dc+sd-jwt*` and `mso_mdoc*` require a `kid` proof that resolves to a Holder DID. Requests with only `jwk`/`x5c` proofs or without proofs are rejected | `SSDKOVC03000` |
+| The `nonce` claim is optional. When present, it must be a c_nonce that exists in `CNonceStore` and is unexpired and unused; it is consumed once, after all proofs and the Holder DID are validated (see 11). A proof without `nonce` passes, and no c_nonce is consumed | `SSDKOVC03003` |
+
+`di_vp` and `attestation` proofs are accepted as proof types but are not
+signature-verified yet, and they do not provide a Holder DID.
+
+The Holder DID rule depends only on the format. It also applies when no
+`CredentialStatusLifecycle` bean is registered and with the `local` profile.
+Without a `ProofKeyResolver` bean, SD-JWT and mdoc issuance therefore always fails
+with `SSDKOVC03000`, and only `open-did-vc` can be issued.
+
+### 10.2 Implementation Example
+
+The following example resolves the Holder DID Document and returns the P-256
+(Secp256r1) key referenced from `authentication`. `DidDocumentService` stands for
+the application component that looks up DID Documents (for example through the TAS
+or the ledger).
+
+```java
+@Service
+@RequiredArgsConstructor
+public class DidProofKeyResolver implements ProofKeyResolver {
+
+    private final DidDocumentService didDocumentService;
+
+    @Override
+    public ResolvedProofKey resolve(String keyId) throws OID4VCIException {
+        // 1. The kid must be a DID URL with a key fragment
+        String holderDid = baseDid(keyId);
+        String keyFragment = fragment(keyId);
+        if (holderDid == null || !holderDid.startsWith("did:") || keyFragment == null) {
+            throw invalidProof("The proof 'kid' must be a DID URL with a key fragment.");
+        }
+
+        // 2. Resolve the Holder DID Document
+        DidDocument didDocument = didDocumentService.findDidDoc(holderDid);
+        if (didDocument == null || !holderDid.equals(baseDid(didDocument.getId()))) {
+            throw invalidProof("The resolved DID Document does not match the proof 'kid'.");
+        }
+
+        // 3. The key must be registered under 'authentication'
+        List<String> authentication = didDocument.getAuthentication();
+        if (authentication == null
+                || authentication.stream().noneMatch(ref -> keyFragment.equals(fragment(ref)))) {
+            throw invalidProof("The proof key is not registered for DID authentication.");
+        }
+        VerificationMethod method = didDocument.getVerificationMethod().stream()
+                .filter(candidate -> keyFragment.equals(fragment(candidate.getId())))
+                .findFirst()
+                .orElseThrow(() -> invalidProof("The verification method is not found."));
+
+        // 4. Convert the P-256 publicKeyMultibase into a public JWK
+        try {
+            byte[] compressed = MultiBaseUtils.decode(method.getPublicKeyMultibase());
+            ECPublicKey publicKey = (ECPublicKey) KeyUtil.getPublicKeyObject(
+                    KeyUtil.unCompressPublicKey(compressed));
+            ECKey publicJwk = new ECKey.Builder(Curve.P_256, publicKey).keyID(keyId).build();
+            return new ResolvedProofKey(holderDid, publicJwk.toJSONObject());
+        } catch (Exception e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID,
+                    "Failed to decode the DID authentication key.", e);
+        }
+    }
+
+    // DID URL without '?query' and '#fragment'
+    private String baseDid(String didUrl) { ... }
+
+    // Value after the last '#'; a bare reference such as "pin" is returned as is
+    private String fragment(String value) { ... }
+
+    private OID4VCIException invalidProof(String reason) {
+        return new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID, reason);
+    }
+}
+```
+
+*  `MultiBaseUtils` (`org.omnione.did.crypto.util`), `KeyUtil` (`org.omnione.did.oid4vc.formatter.util`), and `DidDocument`/`VerificationMethod` (`org.omnione.did.data.model.did`) come from the SDK libraries; `ECKey` and `Curve` come from Nimbus JOSE.
+
+---
+
+## 11. Single-use c_nonce (`CNonceStore.consume`)
+
+A c_nonce issued by the nonce endpoint is single-use. When a proof carries a
+`nonce` claim (see 10.1), `CredentialService` consumes the verified c_nonce once
+with `CNonceStore.consume` after all proofs and the Holder DID are validated;
+when it returns `false` (already used or expired),
+the request fails with `SSDKOVC03003`. A credential revocation endpoint (see 12)
+must consume the `nonce` of the revocation token through the same store, so a
+c_nonce can be used only once across credential proofs and revocation requests.
+
+```java
+public interface CNonceStore {
+    void save(String cNonce);
+    boolean contains(String cNonce);
+    void remove(String cNonce);
+
+    default boolean consume(String cNonce) {
+        if (!contains(cNonce)) {
+            return false;
+        }
+        remove(cNonce);
+        return true;
+    }
+}
+```
+
+The default `consume` is `contains` followed by `remove`, which is not atomic:
+two concurrent requests that carry the same c_nonce can both pass `contains`
+before either one removes it. `InMemoryCNonceStore` (registered when no
+`CNonceStore` bean exists) and the example server's `JpaCNonceStore` both keep
+this default. When several instances run, or the Wallet can send concurrent
+requests, override `consume` so that checking and consuming happen atomically,
+for example with a row lock, or with a conditional update such as
+`update t_oid4vc_cnonce set consumed_at = now() where cnonce = ? and consumed_at is null and expires_at > now()`
+that succeeds only when exactly one row is updated (see also
+[OID4VCI_SDK-SERVER_API.md 2.5](OID4VCI_SDK-SERVER_API.md#25-store-interfaces)).
+
+### 11.1 JPA Implementation Example
+
+**1. Add a `consumed_at` column**
+
+```xml
+<changeSet id="add-oid4vc-cnonce-consumed-at" author="oid4vc-team">
+    <addColumn tableName="t_oid4vc_cnonce">
+        <column name="consumed_at" type="TIMESTAMP"/>
+    </addColumn>
+</changeSet>
+```
+
+Add the matching `consumedAt` field (`@Column(name = "consumed_at")`) to `Oid4vcCnonceEntity`.
+
+**2. Repository with a locking query**
+
+```java
+@Repository
+public interface Oid4vcCnonceRepository extends JpaRepository<Oid4vcCnonceEntity, Long> {
+    Optional<Oid4vcCnonceEntity> findByCnonce(String cnonce);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select n from Oid4vcCnonceEntity n where n.cnonce = :cnonce")
+    Optional<Oid4vcCnonceEntity> findByCnonceForUpdate(@Param("cnonce") String cnonce);
+}
+```
+
+**3. `CNonceStore` with an atomic `consume`**
+
+```java
+@Component
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "spring.datasource.url")
+public class JpaCNonceStore implements CNonceStore {
+
+    private final Oid4vcCnonceRepository repository;
+
+    @Override
+    public void save(String cNonce) {
+        Oid4vcCnonceEntity entity = new Oid4vcCnonceEntity();
+        entity.setCnonce(cNonce);
+        entity.setExpiresAt(LocalDateTime.now().plusMinutes(10));
+        repository.save(entity);
+    }
+
+    @Override
+    public boolean contains(String cNonce) {
+        return repository.findByCnonce(cNonce).filter(this::isUsable).isPresent();
+    }
+
+    @Override
+    public void remove(String cNonce) {
+        consume(cNonce);
+    }
+
+    @Override
+    @Transactional
+    public boolean consume(String cNonce) {
+        // The row lock serializes concurrent requests that use the same c_nonce.
+        return repository.findByCnonceForUpdate(cNonce)
+                .filter(this::isUsable)
+                .map(entity -> {
+                    entity.setConsumedAt(LocalDateTime.now());
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    private boolean isUsable(Oid4vcCnonceEntity entity) {
+        return entity.getConsumedAt() == null
+                && (entity.getExpiresAt() == null || entity.getExpiresAt().isAfter(LocalDateTime.now()));
+    }
+}
+```
+
+- `contains` also excludes consumed and expired values, so the SDK rejects them while checking the proofs.
+- `remove` delegates to `consume`, so a used c_nonce is marked with `consumed_at` instead of being deleted. Delete old rows with a separate cleanup job if needed.
+- When the caller already runs in a transaction (for example the revocation service in 12.2), `consume` joins it, and the consumption is rolled back together with a failed status change.
+
+---
+
+## 12. Credential Revocation Endpoint
+
+The SDK provides building blocks for holder-initiated credential revocation (an
+OpenDID extension) but does not register an endpoint. The application server
+exposes the endpoint, checks the c_nonce and the holder, and changes the
+credential status to `INVALID`.
+
+| Provided by the SDK | Description |
+|---------------------|-------------|
+| `CredentialRevocationTokenVerifier` | Bean that parses and verifies `revocation_token` and returns `VerifiedCredentialRevocation` |
+| `CredentialRevocationKeyResolver` | Functional interface that resolves the Holder public key: `PublicKey resolve(String holderDid, String keyId)` |
+| `CredentialRevocationRequest`, `CredentialRevocationResponse` | Request and response DTOs (`org.omnione.did.oid4vc.oid4vci.dto.revocation`) |
+| `credential_revocation_endpoint` | Issuer Metadata field (see 2.2) |
+| `SSDKOVC08000` - `SSDKOVC08003` | Error codes (HTTP 400, see `OID4VCISDKError.md`) |
+
+The application server implements the endpoint registration and security, Holder
+key resolution, the issuance lookup by status reference, the Holder DID check,
+c_nonce consumption, and the status change.
+
+### 12.1 Revocation Token
+
+`CredentialRevocationTokenVerifier.verify(token, keyResolver)` checks the following.
+
+| Item | Rule |
+|------|------|
+| Format | Compact JWS. A blank or malformed value fails with `SSDKOVC08000` |
+| Header `alg` | `ES256`. The resolved key must be a P-256 EC public key, otherwise `SSDKOVC08003` |
+| Header `typ` | `opendid-credential-revocation+jwt` |
+| Header `kid` | DID URL (`did:...` followed by `?query` or `#fragment`) whose DID equals `iss` |
+| `iss` | Holder DID |
+| `iat`, `exp` | Required. `exp` is later than `iat` and at most 5 minutes after it. 60 seconds of clock skew are allowed; an expired token fails with `SSDKOVC08002` |
+| `nonce` | Required. A c_nonce issued by the nonce endpoint |
+| `credential_status.status_list.uri`, `credential_status.status_list.idx` | Required. `idx` is a non-negative integer |
+| `aud` | Not checked |
+
+Other header and claim failures return `SSDKOVC08001`, and an invalid signature
+returns `SSDKOVC04001`. Exceptions thrown by the key resolver are propagated
+unchanged (the example in 12.2 wraps them in `SSDKOVC08003`). The verifier does not
+check whether the nonce is unused or whether the signer holds the credential; the
+caller must check both. `VerifiedCredentialRevocation` contains `holderDid`,
+`keyId`, `nonce`, `statusListUri`, `statusListIndex`, `issuedAt`, and `expiresAt`.
+For the API reference, see
+[OID4VCI_SDK-SERVER_API.md 1.4](OID4VCI_SDK-SERVER_API.md#14-credential-revocation).
+
+### 12.2 Implementation Example
+
+**1. Store the Holder DID at issuance**
+
+Add a column such as `subject_did` to the issuance table and fill it in the
+four-argument `allocate` of your `CredentialStatusLifecycle` (see 9.1). The example
+server's `JpaCredentialStatusLifecycle` implements only the three-argument method,
+so add an override like the following.
+
+```java
+@Override
+@Transactional
+public Optional<CredentialStatusAllocation> allocate(
+        String userId, String subjectDid, String configId, String format) throws OID4VCIException {
+    Optional<CredentialStatusAllocation> allocation = allocate(userId, configId, format);
+    allocation.flatMap(allocated -> issuanceRepository.findByIssuanceIdForUpdate(allocated.issuanceId()))
+            .ifPresent(issuance -> issuance.setSubjectDid(subjectDid));
+    return allocation;
+}
+```
+
+**2. Revocation service**
+
+```java
+@Service
+@RequiredArgsConstructor
+public class CredentialRevocationService {
+
+    private final CredentialRevocationTokenVerifier tokenVerifier;      // SDK
+    private final ProofKeyResolver proofKeyResolver;                    // see 10.2
+    private final CNonceStore cNonceStore;                              // see 11
+    private final Oid4vcCredentialIssuanceRepository issuanceRepository;
+    private final CredentialManagementService credentialManagementService;
+
+    @Transactional(rollbackFor = Exception.class)
+    public CredentialRevocationResponse revoke(CredentialRevocationRequest request)
+            throws OID4VCIException {
+        // 1. Verify the revocation token with the Holder's authentication key
+        VerifiedCredentialRevocation verified = tokenVerifier.verify(
+                request == null ? null : request.getRevocationToken(), this::resolveHolderKey);
+
+        // 2. Find the issued credential by status_list.uri + idx (row lock)
+        Oid4vcCredentialIssuanceEntity issuance = issuanceRepository
+                .findByStatusReferenceForUpdate(verified.statusListUri(), verified.statusListIndex())
+                .filter(found -> found.getIssuanceState() == IssuanceState.ISSUED)
+                .orElseThrow(() -> new OID4VCIException(
+                        OID4VCIErrorCode.ERR_CODE_STATUS_LIST_CREDENTIAL_NOT_FOUND));
+
+        // 3. Only the Holder DID proven at issuance may revoke the credential
+        if (!verified.holderDid().equals(issuance.getSubjectDid())) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_REVOCATION_INVALID_TOKEN,
+                    "iss does not match the credential holder");
+        }
+
+        // 4. Consume the c_nonce once (replay protection)
+        if (!cNonceStore.consume(verified.nonce())) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_PROOF_INVALID_NONCE);
+        }
+
+        // 5. Change the status to INVALID (transition rules, list version, history).
+        //    A credential that is already INVALID is reported as revoked.
+        LocalDateTime revokedAt = issuance.getCredentialStatus() == CredentialStatus.INVALID
+                ? issuance.getStatusChangedAt()
+                : credentialManagementService.changeStatus(issuance.getIssuanceId(),
+                        CredentialStatus.INVALID, "USER_REQUEST", verified.holderDid())
+                        .statusChangedAt();
+
+        return new CredentialRevocationResponse(
+                new CredentialRevocationResponse.CredentialStatusResult(
+                        new CredentialRevocationResponse.StatusListReference(
+                                verified.statusListUri(), verified.statusListIndex()),
+                        CredentialStatus.INVALID.name()),
+                revokedAt.atZone(ZoneId.systemDefault()).toInstant());
+    }
+
+    // CredentialRevocationKeyResolver: reuse the DID key resolution of 10.2
+    private PublicKey resolveHolderKey(String holderDid, String keyId) throws OID4VCIException {
+        try {
+            ProofKeyResolver.ResolvedProofKey key = proofKeyResolver.resolve(keyId);
+            if (!holderDid.equals(key.subjectDid())) {
+                throw new IllegalStateException("kid is not controlled by iss");
+            }
+            return ECKey.parse(key.publicJwk()).toECPublicKey();
+        } catch (Exception e) {
+            throw new OID4VCIException(OID4VCIErrorCode.ERR_CODE_REVOCATION_KEY_RESOLUTION_FAILED,
+                    "Failed to resolve the Holder authentication key.", e);
+        }
+    }
+}
+```
+
+- `findByStatusReferenceForUpdate` is an application repository method: a `PESSIMISTIC_WRITE` query on `statusList.listUri` and `statusListIndex`.
+- `CredentialManagementService.changeStatus` is the example server's status service. It applies `CredentialStatusTransitionPolicy`, increments the Status List version, and records the status history. `CredentialStatusLifecycle` has no status change method.
+- Token verification, the issuance lookup, the Holder DID check, c_nonce consumption, and the status change run in one transaction. If the status change fails, the c_nonce consumption is rolled back as well, and the Wallet retries with a new c_nonce.
+
+**3. Controller, endpoint registration, and security**
+
+```java
+// CredentialIssuanceController
+public CredentialRevocationResponse revokeCredential(@RequestBody CredentialRevocationRequest request)
+        throws OID4VCIException {
+    return credentialRevocationService.revoke(request);
+}
+
+// IssuerEndpointConfig.registerIssuerEndpoints()
+registerEndpoint(metadata.getCredentialRevocationEndpoint(), RequestMethod.POST,
+        "revokeCredential", CredentialRevocationRequest.class);
+
+// IssuerSecurityConfig: no access token; revocation_token authenticates the Holder
+.securityMatcher(..., "/credential-lifecycle/**")   // handled by anyRequest().permitAll()
+```
+
+**4. Publish the endpoint in the Issuer Metadata**
+
+```json
+{
+  "credential_revocation_endpoint": "http://10.48.17.124:8082/credential-lifecycle/revoke"
+}
+```
+
+The Wallet uses the full URL from the metadata. Any path works as long as the
+metadata value and the registered mapping match; the path above follows the
+did-issuer-server reference implementation, which registers the fixed path
+`/credential-lifecycle/revoke` and sets `credential_revocation_endpoint` to
+`{credential_issuer}/credential-lifecycle/revoke` when it serves the metadata.
+
+### 12.3 Request and Response Example
+
+**Request**
+
+```http
+POST /credential-lifecycle/revoke
+Content-Type: application/json;charset=utf-8
+
+{
+    "revocation_token": "eyJhbGciOiJFUzI1NiIsInR5cCI6Im9wZW5kaWQtY3JlZGVudGlhbC1yZXZvY2F0aW9uK2p3dCIsImtpZCI6ImRpZDpvbW46aG9sZGVyP3ZlcnNpb25JZD0xI3BpbiJ9.payload.signature"
+}
+```
+
+```json
+// revocation_token header and payload (decoded)
+{ "alg": "ES256", "typ": "opendid-credential-revocation+jwt", "kid": "did:omn:holder?versionId=1#pin" }
+{
+    "iss": "did:omn:holder",
+    "iat": 1792545300,
+    "exp": 1792545600,
+    "nonce": "8qvJQO7TjZlE5M0wL8OaGA",
+    "credential_status": {
+        "status_list": { "uri": "http://10.48.17.124:8082/status-lists/1", "idx": 42 }
+    }
+}
+```
+
+**Response**
+
+```json
+{
+    "credential_status": {
+        "status_list": { "uri": "http://10.48.17.124:8082/status-lists/1", "idx": 42 },
+        "status": "INVALID"
+    },
+    "revoked_at": "2026-10-21T01:15:01.123456Z"
+}
+```
+
+An `OID4VCIException` from the service is returned through the SDK's
+`GlobalExceptionHandler` with the HTTP status of its error code (for example
+`SSDKOVC08001` -> 400, `SSDKOVC07002` -> 404).
