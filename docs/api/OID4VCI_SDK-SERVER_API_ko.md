@@ -18,13 +18,13 @@ OID4VCI SDK Server API
 - 주제: OID4VCI SDK Server API
 - 작성: 김상준
 - 일자: 2026-10-21
-- 버전: v1.2.0
+- 버전: v3.0.0
 
 | 버전   | 일자       | 변경 내용                 |
 | ------ | ---------- | -------------------------|
 | v1.0.0 | 2026-02-02 | 초기 작성                 |
 | v1.1.0 | 2026-06-19 | SDK 소스 기준 공개 API, SPI 타입 및 데이터 모델 동기화 |
-| v1.2.0 | 2026-10-21 | Token Status List API 및 SPI, JWE 자격증명 응답, Holder DID Proof 규칙(`ProofKeyResolver`), 1회용 c_nonce, 자격증명 폐기 구성 요소 추가 및 mdoc Format 명칭을 `mso_mdoc` / `mso_mdoc-did`로 변경 |
+| v3.0.0 | 2026-10-21 | Token Status List API 및 SPI, JWE 자격증명 응답, Holder DID Proof 규칙(`ProofKeyResolver`), 1회용 c_nonce, 자격증명 폐기 구성 요소 추가 및 mdoc Format 명칭을 `mso_mdoc` / `mso_mdoc-did`로 변경 |
 
 
 <div style="page-break-after: always;"></div>

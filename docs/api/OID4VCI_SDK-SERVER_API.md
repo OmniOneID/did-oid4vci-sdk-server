@@ -18,13 +18,13 @@ OID4VCI SDK Server API
 - Subject: OID4VCI SDK Server API
 - Author: Sangjun Kim
 - Date: 2026-10-21
-- Version: v1.2.0
+- Version: v3.0.0
 
 | Version | Date       | Changes                   |
 | ------- | ---------- | ------------------------- |
 | v1.0.0  | 2026-02-02 | Initial release           |
 | v1.1.0  | 2026-06-19 | Synchronized public APIs, SPI types, and data models with the SDK source |
-| v1.2.0  | 2026-10-21 | Added Token Status List APIs and SPIs, JWE credential responses, holder DID proof rules (`ProofKeyResolver`), single-use c_nonce, and credential revocation building blocks; renamed mdoc formats to `mso_mdoc` / `mso_mdoc-did` |
+| v3.0.0  | 2026-10-21 | Added Token Status List APIs and SPIs, JWE credential responses, holder DID proof rules (`ProofKeyResolver`), single-use c_nonce, and credential revocation building blocks; renamed mdoc formats to `mso_mdoc` / `mso_mdoc-did` |
 
 
 <div style="page-break-after: always;"></div>
