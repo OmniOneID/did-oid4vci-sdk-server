@@ -34,6 +34,7 @@ issuer-example-server
 
 ## 빌드방법
 해당 디렉토리에서 build.sh를 실행하면 jar 파일이 release 경로에 생성됩니다.
+멀티 프로젝트 `settings.gradle`은 formatter, mdoc, SD-JWT 소스 프로젝트를 각각 `../did-oid4vc-formatter-sdk-server`, `../did-mso-mdoc-sdk-server`, `../did-sd-jwt-vc-sdk-server`에서 참조합니다. wrapper 실행 전에 해당 형제 디렉터리가 있어야 합니다. 상태 지원 OID4VCI 모듈에는 `CredentialStatusInfo`를 제공하는 formatter 빌드가 필요하며, 이 SDK 모음의 별도 formatter 소스에는 현재 해당 API가 없습니다.
 - build.sh did-oid4vci-sdk-server : OID4VCI SDK 빌드
 - build.sh did-oid4vc-authorization-sdk-server : 인가서버 빌드
 - build.sh all : 전체 모듈 빌드
@@ -86,9 +87,7 @@ mdoc 또는 공개 HTTP 구현을 변경하지 않고 교체할 수 있습니다
 `issuer.status-list.endpoint-enabled=false`로 비활성화할 수 있습니다. Credential 및 Status List
 관리 기능은 `/admin/**`에 유지되며 `credential_admin` scope가 필요합니다.
 
-구현 및 검증 세부사항은 [Status List 개발 계획](STATUS_LIST_DEVELOPMENT_PLAN.md),
-[SDK/server 리팩터링 기록](STATUS_LIST_SDK_SERVER_REFACTORING_PLAN.md),
-[mdoc 기술 검증](MDOC_STATUS_TECHNICAL_VERIFICATION.md)을 참고하십시오.
+Status List API와 SPI는 [OID4VCI SDK API 문서](../../docs/api/OID4VCI_SDK-SERVER_API_ko.md)를 참고하십시오.
 
 ## 라이선스
 이 프로젝트는 Apache License 2.0에 따라 라이선스가 부여됩니다.

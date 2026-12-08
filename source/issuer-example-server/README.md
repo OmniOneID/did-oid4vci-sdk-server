@@ -35,6 +35,8 @@ issuer-example-server
 
 Execute build.sh in this directory to generate the jar files in the release directory.
 
+The multi-project `settings.gradle` also references the formatter, mdoc, and SD-JWT source projects at `../did-oid4vc-formatter-sdk-server`, `../did-mso-mdoc-sdk-server`, and `../did-sd-jwt-vc-sdk-server`. Those sibling directories must exist before running the wrapper. For the status-enabled OID4VCI module, use a formatter build that provides `CredentialStatusInfo`; the separate formatter source in this SDK collection does not currently provide that API.
+
 - build.sh did-oid4vci-sdk-server : Build the OID4VCI SDK
 - build.sh did-oid4vc-authorization-sdk-server : Build the Authorization Server
 - build.sh all : Build all modules
@@ -86,9 +88,7 @@ The public Status List endpoint is enabled by default outside the `local` profil
 `issuer.status-list.endpoint-enabled=false` to disable it. Administrative credential and Status List
 operations remain under `/admin/**` and require the `credential_admin` scope.
 
-See the [Status List development plan](STATUS_LIST_DEVELOPMENT_PLAN.md),
-[SDK/server refactoring record](STATUS_LIST_SDK_SERVER_REFACTORING_PLAN.md), and
-[mdoc technical verification](MDOC_STATUS_TECHNICAL_VERIFICATION.md) for implementation and test details.
+See the [OID4VCI SDK API reference](../../docs/api/OID4VCI_SDK-SERVER_API.md) for the Status List API and SPI.
 
 ## License
 This project is licensed under the Apache License 2.0.

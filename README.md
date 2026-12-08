@@ -22,10 +22,9 @@ This repository consists of several main components:
 | Language | Java 21 or later |
 | Framework | Spring Boot 3.2.4 |
 | IDE | IntelliJ IDEA |
-| Build System | Gradle 8.0 or later |
+| Build System | Gradle wrapper 8.14.3 (included) |
 | Compatibility | JDK 21 or later |
-| Docker | Docker and Docker Compose installation required |
-| Other Requirements | Minimum 2GB RAM, 10GB disk space |
+| Runtime services | Configure the database and other services used by the example server |
 
 ## Folder Structure
 Overview of the main folders and documents in the project directory:
@@ -92,6 +91,8 @@ Description of each folder and file:
 
 For detailed instructions on OID4VCI SDK server integration, please refer to the guide below:
 - [OID4VCI SDK Integration Guide](docs/api/OID4VCI_SDK-INTEGRATION_GUIDE.md)
+
+The example server is a Gradle multi-project build. Its `settings.gradle` includes the formatter, mdoc, and SD-JWT source projects as sibling directories of `source/issuer-example-server`. Check out those projects at the expected paths before building the example server. The SDK JARs in `source/release` are prebuilt artifacts; the example server build does not substitute them for missing sibling source projects.
 
 ## API Reference
 

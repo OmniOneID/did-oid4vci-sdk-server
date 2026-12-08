@@ -22,10 +22,9 @@ OID4VCI SDK Server 저장소에 오신 것을 환영합니다. <br>
 | Language          | Java 21 이상                          |
 | Framework         | Spring Boot 3.2.4                     |
 | IDE               | IntelliJ IDEA                         |
-| Build System      | Gradle 8.0 이상                        |
+| Build System      | 포함된 Gradle wrapper 8.14.3          |
 | Compatibility     | JDK 21 이상                            |
-| Docker            | Docker 및 Docker Compose 설치 필요     |
-| 기타 요구사항      | 최소 2GB RAM, 10GB 디스크 공간 이상     |
+| 실행 서비스       | 예제 서버에서 사용하는 데이터베이스 및 기타 서비스 설정 |
 
 ## 폴더 구조
 프로젝트 디렉터리 내 주요 폴더와 문서에 대한 개요:
@@ -92,6 +91,8 @@ did-oid4vci-sdk-server
 
 OID4VCI SDK 서버 통합에 대한 자세한 내용은 아래 가이드를 참조하십시오:
 - [OID4VCI SDK 통합 가이드](docs/api/OID4VCI_SDK-INTEGRATION_GUIDE_ko.md)
+
+예제 서버는 Gradle 멀티 프로젝트 빌드입니다. `settings.gradle`은 formatter, mdoc, SD-JWT 소스 프로젝트를 `source/issuer-example-server`의 형제 디렉터리로 포함합니다. 예제 서버를 빌드하기 전에 이 프로젝트들을 해당 경로에 배치해야 합니다. `source/release`의 SDK JAR는 사전 빌드된 산출물이며, 누락된 형제 소스 프로젝트를 예제 서버 빌드에서 자동으로 대체하지 않습니다.
 
 ## API 참고 문서
 
