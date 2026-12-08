@@ -71,7 +71,7 @@ This document provides a detailed overview of the licenses associated with the t
 ## Local Libraries (Bundled)
 
 **15** **Name:** `opendid-vc-sdk` **Version:** `1.0.0`
-> - **Location**: `libs/opendid-vc-sdk-1.0.0.jar`
+> - **Location**: `libs/opendid-vc-sdk-server-1.0.0.jar`
 > - **License**: Apache License, Version 2.0 - [https://www.apache.org/licenses/LICENSE-2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
 **16** **Name:** `sd-jwt-sdk` **Version:** `1.0.0`
