@@ -1,7 +1,8 @@
 # Changelog
 
+## Unreleased (after v3.0.0)
 
-## Unreleased
+Changes below were added after the initial v3.0.0 release entry dated 2026-01-30. They are not part of that published baseline and have no release date yet.
 
 ### 🚀 New Features
 - Token Status List support
@@ -62,8 +63,6 @@
 
 
 ## v3.0.0 (2026-01-30)
-
-### 🚀 New Features
 
 ### Added
 - Initial release of OID4VCI SDK Server
