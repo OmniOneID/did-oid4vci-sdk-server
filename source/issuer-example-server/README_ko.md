@@ -34,7 +34,7 @@ issuer-example-server
 
 ## 빌드방법
 해당 디렉토리에서 build.sh를 실행하면 jar 파일이 release 경로에 생성됩니다.
-멀티 프로젝트 `settings.gradle`은 formatter, mdoc, SD-JWT 소스 프로젝트를 각각 `../did-oid4vc-formatter-sdk-server`, `../did-mso-mdoc-sdk-server`, `../did-sd-jwt-vc-sdk-server`에서 참조합니다. wrapper 실행 전에 해당 형제 디렉터리가 있어야 합니다. 상태 지원 OID4VCI 모듈에는 `CredentialStatusInfo`를 제공하는 formatter 빌드가 필요하며, 이 SDK 모음의 별도 formatter 소스에는 현재 해당 API가 없습니다.
+멀티 프로젝트 `settings.gradle`은 formatter, mdoc, SD-JWT 소스 프로젝트를 각각 `../did-oid4vc-formatter-sdk-server`, `../did-mso-mdoc-sdk-server`, `../did-sd-jwt-vc-sdk-server`에서 참조합니다. wrapper 실행 전에 해당 형제 디렉터리가 있어야 합니다. 상태 지원 OID4VCI 빌드에는 `CredentialStatusInfo`를 제공하는 formatter 소스가 필요합니다.
 - build.sh did-oid4vci-sdk-server : OID4VCI SDK 빌드
 - build.sh did-oid4vc-authorization-sdk-server : 인가서버 빌드
 - build.sh all : 전체 모듈 빌드
