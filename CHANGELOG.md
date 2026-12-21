@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased (after v3.0.0)
-
-Changes below were added after the initial v3.0.0 release entry dated 2026-01-30. They are not part of that published baseline and have no release date yet.
+## [Released] (v3.0.0)
 
 ### 🚀 New Features
 - Token Status List support
@@ -25,6 +23,12 @@ Changes below were added after the initial v3.0.0 release entry dated 2026-01-30
     - `credential_revocation_endpoint` field in the Credential Issuer metadata
 
 ### Added
+- Initial release of OID4VCI SDK Server
+- Core SDK library implementing the OpenID for Verifiable Credential Issuance (OID4VCI) protocol
+- Authorization SDK library for Authorization Server integration
+- Issuer Example Server for demonstration
+- OID4VCI SDK Integration Guide and API Reference
+- Error code reference for OID4VCI SDK and VC Issuer components
 - Error codes for Status List (`SSDKOVC07000`–`SSDKOVC07005`) and Credential Revocation (`SSDKOVC08000`–`SSDKOVC08003`)
 - `CNonceStore.consume(String)` default method for single-use c_nonce handling
 - `CredentialStatusLifecycle.allocate(userId, subjectDid, configId, format)` default method that passes the holder DID proven at issuance
@@ -60,14 +64,3 @@ Changes below were added after the initial v3.0.0 release entry dated 2026-01-30
 - Authorization SDK: pre-authorized code token requests from public (`none`) clients are accepted without `client_id`
 - Missing fields in the Issuer Metadata DTO and missing bean registration when a database is connected (#4)
 - Static analysis findings (#2)
-
-
-## v3.0.0 (2026-01-30)
-
-### Added
-- Initial release of OID4VCI SDK Server
-- Core SDK library implementing the OpenID for Verifiable Credential Issuance (OID4VCI) protocol
-- Authorization SDK library for Authorization Server integration
-- Issuer Example Server for demonstration
-- OID4VCI SDK Integration Guide and API Reference
-- Error code reference for OID4VCI SDK and VC Issuer components

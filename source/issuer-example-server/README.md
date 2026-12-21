@@ -35,7 +35,7 @@ issuer-example-server
 
 Execute build.sh in this directory to generate the jar files in the release directory.
 
-The multi-project `settings.gradle` also references the formatter, mdoc, and SD-JWT source projects at `../did-oid4vc-formatter-sdk-server`, `../did-mso-mdoc-sdk-server`, and `../did-sd-jwt-vc-sdk-server`. Those sibling directories must exist before running the wrapper. For the status-enabled OID4VCI module, use a formatter build that provides `CredentialStatusInfo`; the separate formatter source in this SDK collection does not currently provide that API.
+The multi-project `settings.gradle` also references the formatter, mdoc, and SD-JWT source projects at `../did-oid4vc-formatter-sdk-server`, `../did-mso-mdoc-sdk-server`, and `../did-sd-jwt-vc-sdk-server`. Those sibling directories must exist before running the wrapper. The formatter source must provide `CredentialStatusInfo` for status-enabled OID4VCI builds.
 
 - build.sh did-oid4vci-sdk-server : Build the OID4VCI SDK
 - build.sh did-oid4vc-authorization-sdk-server : Build the Authorization Server

@@ -1,0 +1,29 @@
+name: Java CI with Gradle
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: source/issuer-example-server
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Test with Gradle Wrapper
+        run: ./gradlew :did-oid4vci-sdk-server:test :did-oid4vc-authorization-sdk-server:test
+
+      - name: Build with Gradle Wrapper
+        run: ./gradlew :did-oid4vci-sdk-server:clean :did-oid4vci-sdk-server:build :did-oid4vc-authorization-sdk-server:clean :did-oid4vc-authorization-sdk-server:build
