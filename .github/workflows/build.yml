@@ -1,0 +1,116 @@
+name: Build and Upload JAR to GitHub Releases
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [closed]
+
+jobs:
+  build:
+    if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/QA-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      repository-projects: write
+    
+    defaults:
+      run:
+        working-directory: source/issuer-example-server
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Test
+        run: ./gradlew :did-oid4vci-sdk-server:test :did-oid4vc-authorization-sdk-server:test
+
+      - name: Build JAR
+        run: |
+          ./gradlew :did-oid4vci-sdk-server:jar :did-oid4vc-authorization-sdk-server:jar
+          echo "JAR files generated at:"
+          find ./did-oid4vci-sdk-server/build/libs ./did-oid4vc-authorization-sdk-server/build/libs -name "*.jar"
+
+      - name: Set release title
+        id: set_release_title
+        run: |
+          version=${GITHUB_HEAD_REF#release/QA-}
+          version=${version#[vV]}
+          release_tag=V$version
+          echo "Release tag: $release_tag"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Get commit messages
+        id: get_commit_messages
+        run: |
+          commits=$(git log ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} --pretty=format:"* %s")
+          echo "$commits" > commit_messages.txt
+          {
+            echo "commits<<EOF"
+            echo "$commits"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Find JAR files
+        id: find_jar
+        run: |
+          oid4vci_jar=$(find ./did-oid4vci-sdk-server/build/libs -name "*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" ! -name "*-plain.jar" | head -n 1)
+          authorization_jar=$(find ./did-oid4vc-authorization-sdk-server/build/libs -name "*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" ! -name "*-plain.jar" | head -n 1)
+          echo "OID4VCI JAR path found: $oid4vci_jar"
+          echo "Authorization JAR path found: $authorization_jar"
+          echo "oid4vci_jar=$oid4vci_jar" >> "$GITHUB_OUTPUT"
+          echo "authorization_jar=$authorization_jar" >> "$GITHUB_OUTPUT"
+
+      - name: Calculate SHA-256
+        id: calculate_sha
+        run: |
+          oid4vci_sha256=$(sha256sum "${{ steps.find_jar.outputs.oid4vci_jar }}" | awk '{ print $1 }')
+          authorization_sha256=$(sha256sum "${{ steps.find_jar.outputs.authorization_jar }}" | awk '{ print $1 }')
+          echo "OID4VCI SHA-256: $oid4vci_sha256"
+          echo "Authorization SHA-256: $authorization_sha256"
+          echo "oid4vci_sha256=$oid4vci_sha256" >> "$GITHUB_OUTPUT"
+          echo "authorization_sha256=$authorization_sha256" >> "$GITHUB_OUTPUT"
+  
+      - name: Create GitHub Release
+        id: create_release
+        uses: actions/create-release@v1
+        env: 
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with: 
+          tag_name: ${{ steps.set_release_title.outputs.release_tag }}
+          release_name: ${{ steps.set_release_title.outputs.release_tag }}
+          body: |
+            ## Changes:
+            ${{ steps.get_commit_messages.outputs.commits }}
+            ## Checksum:
+            SHA-256 (did-oid4vci-sdk-server-${{ steps.set_release_title.outputs.version }}.jar): ${{ steps.calculate_sha.outputs.oid4vci_sha256 }}
+            SHA-256 (did-oid4vc-authorization-sdk-server-${{ steps.set_release_title.outputs.version }}.jar): ${{ steps.calculate_sha.outputs.authorization_sha256 }}
+
+      - name: Upload OID4VCI JAR
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: source/issuer-example-server/${{ steps.find_jar.outputs.oid4vci_jar }}
+          asset_name: did-oid4vci-sdk-server-${{ steps.set_release_title.outputs.version }}.jar
+          asset_content_type: application/java-archive
+
+      - name: Upload Authorization JAR
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: source/issuer-example-server/${{ steps.find_jar.outputs.authorization_jar }}
+          asset_name: did-oid4vc-authorization-sdk-server-${{ steps.set_release_title.outputs.version }}.jar
+          asset_content_type: application/java-archive

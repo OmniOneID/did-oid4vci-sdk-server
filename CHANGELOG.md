@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.0.0
+## [Released] (v3.0.0)
 
 ### 🚀 New Features
 - Token Status List support
